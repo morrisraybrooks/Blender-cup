@@ -280,7 +280,8 @@ the shell — true geometrically, meaningless physically.
     blender -b stage10.blend -P check_fit.py            # clearance
     blender -b stage10.blend -P check_solid.py          # watertight?
     blender -b stage10.blend -P check_skin.py           # coverage
-    blender -b stage10.blend -P preview.py -- out.png 1 all
+    blender -b stage10.blend -P check_panel.py          # the sidebar
+    blender -b stage10.blend -P preview.py -- out.png 1 seated
 
 Built and checked against Blender 5.1.1. The scene is in millimetres
 (`scale_length = 0.001`), so one Blender unit is 1 mm.
@@ -288,6 +289,61 @@ Built and checked against Blender 5.1.1. The scene is in millimetres
 `cup/` holds the three printed parts the model is fitted to. Shell.stl
 and Chamber.stl are byte-identical — the page draws one mesh twice, in
 two colours.
+
+To change the sidebar without regenerating every mesh:
+
+    blender -b stage10.blend -P update_panel.py -- stage10.blend
+
+## The sidebar
+
+Press **N** in the 3D viewport, tab **Stage 10**. Five panels:
+
+| | |
+|---|---|
+| **Show** | collections, and the three cup parts one at a time |
+| **State** | engorgement — everything together, or erectile / labia / skin separately |
+| **Fit** | the page's seated pose, live: depth, height, reach, pitch, scale, drop |
+| **Measure** | nearest approach to the cup, on demand |
+| **View** | clear cup, ghosted skin, x-ray, and a cutaway plane |
+
+**What the sidebar can and cannot do is the whole design.** A control
+is instant only if it is a rigid move or a material. The fit controls
+qualify: the cup is an object matrix and the organs were baked in world
+space, so changing the pose recomputes two 4×4s and moves things —
+nothing is regenerated, nothing is approximated.
+
+Three things are deliberately *not* sliders, because they are baked
+into the mesh and a control that silently lied about them would be
+worse than none:
+
+- the rest and stand tilt angles, built into the curves
+- the skin drape, raycast against wherever the cup *was*
+- the engorged shape itself, which is a shape key
+
+Move the cup and the skin no longer belongs to it. The panel says so,
+in the panel, rather than letting you find out from a render.
+
+**Measure re-registers, and has to.** The page centres the complex on
+the bore from where the glans currently is, so its own fit check
+re-places before measuring, while its *view* does not. Measuring the
+model as it stands therefore reports the engorged shape through the
+resting alignment: that read **0.00 mm** against the bore when the real
+answer is **0.99**. Not a tight fit — a misaligned measurement. The
+button applies the shift, and says by how much. It agrees with
+`check_fit.py` to the sampling: 0.98 vs 0.99 mm at the bore, 0.48 vs
+0.42 at the shell.
+
+The cutaway is a boolean, which only became possible once every part
+was watertight: a boolean against an open surface has no inside to
+subtract.
+
+**The panel carries its own copy** of the seated pose and the placement
+maths, because a `.blend` has to work when it is opened somewhere the
+source tree is not. `check_panel.py` compares that copy against
+`stage10/place.py` over 200 random poses and exercises every control.
+It earned its keep on the first run: the glans constants in the panel
+were invented rather than copied, and the complex was landing **64 mm**
+away.
 
 ## Files
 
@@ -300,6 +356,8 @@ two colours.
     check_skin.py        the skin's own checks
     check_solid.py       is every part closed?
     check_fit.py         clearance, against the page's definitions
+    check_panel.py       the sidebar: its maths and every control
+    update_panel.py      swap the sidebar into a built .blend
     compare_to_page.py   the check against the page
     preview.py           quick renders
     stage10/jsmath.py    CatmullRomCurve3, Frenet frames, hash2, sphere/tube grids

@@ -47,23 +47,29 @@ def rot_point_about_genu(pt, deg):
                      GENU['z'] + dy * s + dz * c])
 
 
-def cup_matrix():
-    """placeCup() at SEATED_POSE, with cupOffset zero."""
-    tilt = rot_x(SEATED_POSE['cupP'])
-    pos = np.array([0.0, float(SEATED_POSE['cupY']), float(SEATED_POSE['cupZ'])])
+def cup_matrix(pose=None):
+    """placeCup(), with cupOffset zero. Defaults to SEATED_POSE."""
+    p = dict(SEATED_POSE)
+    if pose:
+        p.update(pose)
+    tilt = rot_x(p['cupP'])
+    pos = np.array([0.0, float(p['cupY']), float(p['cupZ'])])
     up = tilt[:3, :3] @ np.array([0.0, 1.0, 0.0])
-    pos = pos + up * (-SHELL_H * SEATED_POSE['cdrop'] / 100.0)
+    pos = pos + up * (-SHELL_H * p['cdrop'] / 100.0)
     m = tilt.copy()
     m[:3, 3] = pos
     return m
 
 
-def glans_origin(state):
+def glans_origin(state, pose=None):
     """Where the glans object's origin sits in the complex's own frame:
     the pivot swung about the genu, then the tilt, then its own offset.
     state 0 uses the resting pivot and tilt, state 1 the engorged ones."""
     gd = DIMS['glans']
-    deg = SEATED_POSE['restand'] if state == 0 else SEATED_POSE['stand']
+    p = dict(SEATED_POSE)
+    if pose:
+        p.update(pose)
+    deg = p['restand'] if state == 0 else p['stand']
     pivot = gd['pivot'] if state == 0 else gd['pivotErect']
     local = np.array([gd['centre'][0], gd['centre'][1], gd['centre'][2] + 8.0])
     th = -math.radians(deg)
@@ -74,19 +80,22 @@ def glans_origin(state):
         np.array(pivot, dtype=np.float64), deg)
 
 
-def complex_matrix(cup_m, state=0):
+def complex_matrix(cup_m, state=0, pose=None):
     """placeClitoris(): registered to the bore, turned with the cup, then
     shifted so the glans runs ON the bore axis."""
-    k = SEATED_POSE['cscale'] / 100.0
+    p = dict(SEATED_POSE)
+    if pose:
+        p.update(pose)
+    k = p['cscale'] / 100.0
     bore_pt = np.array([BORE['x'], BORE['y'],
-                        BORE['mouthZ'] + SEATED_POSE['depth']])
+                        BORE['mouthZ'] + p['depth']])
     pos = apply(cup_m, bore_pt[None, :])[0]
 
     m = cup_m.copy()
     m[:3, :3] = cup_m[:3, :3] * k
     m[:3, 3] = pos
 
-    centre = apply(m, glans_origin(state)[None, :])[0]
+    centre = apply(m, glans_origin(state, pose)[None, :])[0]
     in_cup = apply(np.linalg.inv(cup_m), centre[None, :])[0]
     off_cup = np.array([in_cup[0] - BORE['x'], in_cup[1] - BORE['y'], 0.0])
     m[:3, 3] = pos - cup_m[:3, :3] @ off_cup
