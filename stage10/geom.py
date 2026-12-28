@@ -223,3 +223,61 @@ def weld(verts, verts_erect, faces, tol=1e-4):
         if len(out) >= 3:
             new_f.append(tuple(out))
     return new_v, new_e, new_f, remap
+
+
+def cap_states(states, faces, seg, radial):
+    """cap_ends for a whole family of states at once.
+
+    The minora are built over a grid of engorgement x retraction, so
+    there are ten vertex arrays sharing one topology rather than two.
+    Capping them one pair at a time would work but would recompute the
+    same face list ten times and invite the two halves to drift; this
+    takes the faces once and gives every state the cap centre computed
+    from ITS OWN ring, which is the only part that differs.
+
+    `states` is a dict; the return is a new dict with the same keys.
+    """
+    keys = list(states)
+    out = {}
+    new_faces = None
+    added = 0
+    for k in keys:
+        v, _e, f, n = cap_ends(states[k], states[k], faces, seg, radial)
+        out[k] = v
+        new_faces, added = f, n
+    return out, new_faces, added
+
+
+def weld_states(states, faces, basis_key, tol=1e-4):
+    """weld for a whole family of states, under ONE mapping.
+
+    The mapping is taken from `basis_key` and applied to every state.
+    Welding each state on its own would be a quiet disaster: two states
+    can round differently at the seam, give different vertex counts,
+    and produce shape keys that no longer correspond vertex for vertex
+    with the mesh they belong to.
+    """
+    base = np.asarray(states[basis_key], dtype=np.float64)
+    key = np.round(base / tol).astype(np.int64)
+    _u, first, inverse = np.unique(key, axis=0, return_index=True,
+                                   return_inverse=True)
+    order = np.argsort(first)
+    rank = np.empty(len(order), dtype=np.int64)
+    rank[order] = np.arange(len(order))
+    remap = rank[inverse.ravel()]
+    keep = first[order]
+
+    new_f = []
+    for f in faces:
+        idx = [int(remap[i]) for i in f]
+        out = [idx[0]]
+        for k in idx[1:]:
+            if k != out[-1]:
+                out.append(k)
+        if len(out) > 2 and out[0] == out[-1]:
+            out.pop()
+        if len(out) >= 3:
+            new_f.append(tuple(out))
+
+    return ({k: np.asarray(v, dtype=np.float64)[keep] for k, v in states.items()},
+            new_f, remap)

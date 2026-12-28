@@ -14,6 +14,7 @@ surface over the glans used to be.
 import numpy as np
 
 from geom import tube_framed
+from anatomy import RETRACTIONS, ENGORGEMENTS, retract_t
 from detail import (vnoise, rugae, follicles, creases, fold_section,
                     taper, taper_at)
 from jsmath import clamp01
@@ -74,7 +75,7 @@ def build_vulva():
         def rf_at(t, rf_wave=rf_wave):
             return d['ruffle'] * (0.30 + 1.45 * clamp01(rf_wave(t, 0.0) + 0.5))
 
-        def build(kw, kt, path=path, rf_at=rf_at, cr=cr,
+        def build(kw, kt, r=0.0, path=path, rf_at=rf_at, cr=cr,
                   rugae_fine=rugae_fine, rugae_coarse=rugae_coarse):
             sec = fold_section(lambda t: taper(d['width'])(t) * kw,
                                lambda t: taper(d['thick'])(t) * kt,
@@ -85,14 +86,32 @@ def build_vulva():
                 return (sec(t, a) + cr(t, a)
                         + (rugae_fine(t, a) + rugae_coarse(t, a)) * relax)
 
+            # The hood is the first third of this sweep. Retraction
+            # compresses it back toward the junction and leaves the
+            # rest of the labium exactly where it was - see
+            # anatomy.retract_t.
+            t_map = None if r == 0.0 else (lambda t, r=r: retract_t(t, r))
             return tube_framed(path, 180, 64, section,
-                               BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE)
+                               BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE, t_map)
 
         # Engorgement thickens a fold far more than it widens it.
-        v0, f0 = build(1.0, 1.0)
-        v1, _ = build(1.10, 1.38)
+        #
+        # Built over a GRID, not two states: the hood retracts under
+        # the cylinder's vacuum, which can happen before there is much
+        # engorgement, so retraction is its own axis rather than a
+        # function of swelling.
+        states = {}
+        f0 = None
+        for e in ENGORGEMENTS:
+            kw, kt = (1.10, 1.38) if e else (1.0, 1.0)
+            for r in RETRACTIONS:
+                v, f = build(kw, kt, r)
+                states[(e, r)] = v
+                f0 = f
         parts.append({'name': 'Minora_%s' % ('L' if sd > 0 else 'R'),
                       'group': 'Soft tissue', 'faces': f0, 'grid': (180, 64),
-                      'verts': v0, 'verts_erect': v1, 'colors': None})
+                      'verts': states[(0.0, 0.0)],
+                      'verts_erect': states[(1.0, 0.0)],
+                      'states': states, 'colors': None})
 
     return parts

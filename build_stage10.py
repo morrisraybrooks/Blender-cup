@@ -44,7 +44,8 @@ import clitoris as C                                        # noqa: E402
 import vulva as V                                           # noqa: E402
 import skin as SK                                           # noqa: E402
 from drape import drape                                     # noqa: E402
-from geom import cap_ends, weld                             # noqa: E402
+from geom import cap_ends, weld, cap_states, weld_states    # noqa: E402
+from anatomy import ENGORGEMENTS, RETRACTIONS, key_name     # noqa: E402
 import shading                                              # noqa: E402
 
 
@@ -209,30 +210,56 @@ def main():
     caps_added = 0
     welded = 0
     for p in parts:
-        if p.get('grid'):
+        # A part built over a grid - the minora, which retract -
+        # carries ten vertex arrays sharing one topology. They must be
+        # capped and welded TOGETHER, under one mapping, or the shape
+        # keys stop corresponding vertex for vertex with their mesh.
+        if p.get('states'):
             seg, radial = p['grid']
-            v, ve, f, nc = cap_ends(p['verts'], p['verts_erect'],
-                                    p['faces'], seg, radial)
-            # The colour attribute is per vertex, so the cap centres
-            # need one too: neutral, they carry no cords.
-            if p.get('colors') is not None:
-                p['colors'] = np.concatenate(
-                    [p['colors'], np.ones((nc, 3))])
-            p['verts'], p['verts_erect'], p['faces'] = v, ve, f
+            st, f, nc = cap_states(p['states'], p['faces'], seg, radial)
+            before = len(st[(0.0, 0.0)])
+            st, f, _remap = weld_states(st, f, (0.0, 0.0))
+            p['states'], p['faces'] = st, f
+            p['verts'] = st[(0.0, 0.0)]
+            p['verts_erect'] = st[(1.0, 0.0)]
             caps_added += nc
-        # Weld after capping: the caps are built on grid indices, and
-        # welding renumbers them.
-        before = len(p['verts'])
-        v, ve, f, remap = weld(p['verts'], p['verts_erect'], p['faces'])
-        if p.get('colors') is not None:
-            cols_new = np.ones((len(v), 3))
-            cols_new[remap] = p['colors']
-            p['colors'] = cols_new
-        p['verts'], p['verts_erect'], p['faces'] = v, ve, f
-        welded += before - len(v)
+            welded += before - len(p['verts'])
+            continue_grid = True
+        else:
+            continue_grid = False
+
+        if not continue_grid:
+            if p.get('grid'):
+                seg, radial = p['grid']
+                v, ve, f, nc = cap_ends(p['verts'], p['verts_erect'],
+                                        p['faces'], seg, radial)
+                # The colour attribute is per vertex, so the cap
+                # centres need one too: neutral, they carry no cords.
+                if p.get('colors') is not None:
+                    p['colors'] = np.concatenate(
+                        [p['colors'], np.ones((nc, 3))])
+                p['verts'], p['verts_erect'], p['faces'] = v, ve, f
+                caps_added += nc
+            # Weld after capping: the caps are built on grid indices,
+            # and welding renumbers them.
+            before = len(p['verts'])
+            v, ve, f, remap = weld(p['verts'], p['verts_erect'], p['faces'])
+            if p.get('colors') is not None:
+                cols_new = np.ones((len(v), 3))
+                cols_new[remap] = p['colors']
+                p['colors'] = cols_new
+            p['verts'], p['verts_erect'], p['faces'] = v, ve, f
+            welded += before - len(v)
         verts = apply(cx_m, p['verts'])
         ob = make_mesh(p['name'], verts, p['faces'], p.get('colors'))
-        add_key(ob, apply(cx_m, p['verts_erect']))
+        if p.get('states'):
+            for e in ENGORGEMENTS:
+                for r in RETRACTIONS:
+                    nm = key_name(e, r)
+                    if nm:
+                        add_key(ob, apply(cx_m, p['states'][(e, r)]), nm)
+        else:
+            add_key(ob, apply(cx_m, p['verts_erect']))
         shade_smooth(ob)
         group = p['group']
         mat = mats['Erectile'] if group == 'Erectile' else \
