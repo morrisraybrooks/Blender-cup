@@ -286,9 +286,11 @@ the shell — true geometrically, meaningless physically.
 Built and checked against Blender 5.1.1. The scene is in millimetres
 (`scale_length = 0.001`), so one Blender unit is 1 mm.
 
-`cup/` holds the three printed parts the model is fitted to. Shell.stl
-and Chamber.stl are byte-identical — the page draws one mesh twice, in
-two colours.
+`cup/` holds the three printed parts the model is fitted to. They are
+nested: the Cylinder (the bore) sits inside the Chamber, which sits
+inside the Shell. That is why switching one off on its own often
+changes nothing you can see — use **Only** in the sidebar, or turn on
+**Clear cup**.
 
 To change the sidebar without regenerating every mesh:
 
@@ -336,6 +338,10 @@ button applies the shift, and says by how much. It agrees with
 The cutaway is a boolean, which only became possible once every part
 was watertight: a boolean against an open surface has no inside to
 subtract.
+
+The cup parts are nested — Cylinder inside Chamber inside Shell — so
+each has an **Only** button beside its toggle. A toggle that is working
+perfectly looks broken when the thing it hides was never visible.
 
 **The panel carries its own copy** of the seated pose and the placement
 maths, because a `.blend` has to work when it is opened somewhere the

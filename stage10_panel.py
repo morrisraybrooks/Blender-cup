@@ -507,11 +507,20 @@ class STAGE10_PT_show(bpy.types.Panel):
             if bpy.data.collections.get(name):
                 col.prop(scn, "stage10_show_" + name.replace(' ', '_'),
                          text=label, toggle=True)
-        self.layout.label(text="Cup parts")
-        row = self.layout.row(align=True)
+        lay = self.layout
+        lay.separator()
+        lay.label(text="Cup parts")
+        # They are nested - Cylinder inside Chamber inside Shell - so
+        # switching one off on its own often changes nothing you can
+        # see. "Only" solves that in one click, and Clear cup in the
+        # View panel lets you see all three at once.
         for n in CUP_PARTS:
-            if bpy.data.objects.get(n):
-                row.prop(scn, "stage10_part_" + n, text=n, toggle=True)
+            if not bpy.data.objects.get(n):
+                continue
+            row = lay.row(align=True)
+            row.prop(scn, "stage10_part_" + n, text=n, toggle=True)
+            row.operator("stage10.solo_cup", text="Only").part = n
+        lay.operator("stage10.solo_cup", text="All three").part = ""
 
 
 class STAGE10_PT_state(bpy.types.Panel):
@@ -606,6 +615,27 @@ class STAGE10_OT_set_swell(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class STAGE10_OT_solo_cup(bpy.types.Operator):
+    """Show one cup part on its own - or, with no part, all three.
+
+    The parts are nested: Cylinder inside Chamber inside Shell. Hiding
+    Chamber while Shell is still drawn changes nothing visible, which
+    makes a working toggle look broken."""
+    bl_idname = "stage10.solo_cup"
+    bl_label = "Only this cup part"
+    part: bpy.props.StringProperty(default="")
+
+    def execute(self, context):
+        for n in CUP_PARTS:
+            ob = bpy.data.objects.get(n)
+            if not ob:
+                continue
+            shown = (self.part == "") or (n == self.part)
+            ob.hide_viewport = not shown
+            ob.hide_render = not shown
+        return {'FINISHED'}
+
+
 class STAGE10_OT_reset_pose(bpy.types.Operator):
     bl_idname = "stage10.reset_pose"
     bl_label = "Back to the seated pose"
@@ -628,7 +658,8 @@ class STAGE10_OT_measure(bpy.types.Operator):
 
 CLASSES = (STAGE10_PT_show, STAGE10_PT_state, STAGE10_PT_fit,
            STAGE10_PT_measure, STAGE10_PT_view,
-           STAGE10_OT_set_swell, STAGE10_OT_reset_pose, STAGE10_OT_measure)
+           STAGE10_OT_set_swell, STAGE10_OT_solo_cup,
+           STAGE10_OT_reset_pose, STAGE10_OT_measure)
 
 
 def register():

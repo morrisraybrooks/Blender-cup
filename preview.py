@@ -52,10 +52,11 @@ for col in bpy.data.collections:
         o.hide_render = not on
 
 if view == 'seated':
-    # Shell.stl and Chamber.stl are byte-identical - the page draws one
-    # mesh twice in two colours - so rendering both puts two coincident
-    # surfaces in the same place and EEVEE z-fights across the whole
-    # cup. Chamber carries the view, Shell stays out of it.
+    # The cup parts are nested: the Cylinder sits inside the Chamber,
+    # which sits inside the Shell. Drawing the Shell as well puts a
+    # third clear surface in front of everything and the inside stops
+    # reading, so the Shell stays out of this view and the Chamber
+    # carries it.
     bpy.data.objects['Shell'].hide_render = True
 
     # Clear glass, so the fit is the subject and the cup is just the

@@ -177,6 +177,31 @@ try:
     if not off:
         fails.append('collection toggle did nothing')
 
+    # The cup parts are nested, so a toggle that works can still look
+    # like it does nothing. Check the mechanism AND the solo buttons.
+    for n in P.CUP_PARTS:
+        ob = bpy.data.objects[n]
+        setattr(scn, 'stage10_part_' + n, False)
+        gone = ob.hide_viewport and ob.hide_render
+        setattr(scn, 'stage10_part_' + n, True)
+        back = (not ob.hide_viewport) and (not ob.hide_render)
+        print('%-9s toggles off=%s, back on=%s' % (n, gone, back))
+        if not (gone and back):
+            fails.append('%s toggle did not hide/show' % n)
+
+    bpy.ops.stage10.solo_cup(part='Cylinder')
+    vis = [n for n in P.CUP_PARTS
+           if not bpy.data.objects[n].hide_viewport]
+    print('solo Cylinder -> visible:', vis)
+    if vis != ['Cylinder']:
+        fails.append('solo left %s visible' % vis)
+    bpy.ops.stage10.solo_cup(part='')
+    vis = [n for n in P.CUP_PARTS
+           if not bpy.data.objects[n].hide_viewport]
+    print('all three     -> visible:', vis)
+    if len(vis) != 3:
+        fails.append('"All three" did not restore every part')
+
     scn.stage10_xray = True
     scn.stage10_xray = False
     print('x-ray toggled without raising (headless: no viewport to set)')
