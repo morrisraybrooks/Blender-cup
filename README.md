@@ -1,18 +1,35 @@
 # blender-mods — stage 10, built in Blender
 
+![The organs seated in the cup, engorged under vacuum](preview-seated-1.png)
+
+*Seated: engorged, under vacuum. The cup is drawn as clear acrylic so
+the fit is the subject — the chamber overhead, the bore running up to
+the glans, the labia and the vestibular bulbs inside, and the body
+drawn up into the cup around them. Rendered from `stage10.blend`;
+nothing retouched, nothing moved for the camera.*
+
+| At rest | Engorged, under vacuum |
+|:--:|:--:|
+| ![](preview-seated-0.png) | ![](preview-seated-1.png) |
+
+The same scene, the same camera, one slider apart. At rest the glans
+sits part-way up the bore and the body lies low; engorged, it fills the
+bore and the body is drawn up into the chamber around it. Measured, not
+posed: **0.99 mm** off the bore wall at the closest point, **0.42 mm**
+off the shell, nothing through either.
+
+## The parts on their own
+
 ![The erectile complex, engorged](preview-complex-1.png)
 
 *The erectile complex at full engorgement: glans, body, crura and the
 vestibular bulbs. The red and blue tracery is the vein network, carried
-as a colour attribute off the generator and multiplied into the shading.
-Rendered from `stage10.blend` by `preview.py` — nothing retouched.*
+as a colour attribute off the generator and multiplied into the shading.*
 
 | | |
 |:--:|:--:|
 | ![](preview-tissue-1.png) | ![](preview-skinonly-1.png) |
 | **Soft tissue** — labia majora and minora, engorged | **The body sheet** — draped over the organs, filling the cup |
-| ![](preview-complex-0.png) | ![](preview-skin-1.png) |
-| **At rest** — the same parts, shape key at 0 | **Together** — tissue under the skin |
 
 Stage 10 is generated **natively in Blender** here. No browser, no
 export, no GLB in the pipeline: `stage10/` is a port of

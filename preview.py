@@ -4,7 +4,12 @@
     blender -b stage10.blend -P preview.py -- out.png [swell] [view]
 
     swell  0..1, the engorged shape key on every soft part
-    view   complex | tissue | all   (default all)
+    view   complex | tissue | skin | skinonly | all | seated
+
+The 'seated' view is the one that shows the fit: everything inside the
+cup, with the cup itself turned to clear glass so the organs read
+through it, and the camera dropped to eye level with the rim so you
+are looking INTO the chamber rather than down onto it.
 
 Not a beauty render. EEVEE, three lights, the cup left transparent so
 the complex reads through it. The point is to answer "is that the
@@ -39,18 +44,85 @@ SHOW = {
     'skin': ('Cup', 'Skin'),
     'skinonly': ('Skin',),
     'all': ('Cup', 'Erectile', 'Bulbs', 'Soft tissue', 'Skin'),
+    'seated': ('Cup', 'Erectile', 'Bulbs', 'Soft tissue', 'Skin'),
 }[view]
 for col in bpy.data.collections:
     on = col.name in SHOW
     for o in col.objects:
         o.hide_render = not on
 
+if view == 'seated':
+    # Shell.stl and Chamber.stl are byte-identical - the page draws one
+    # mesh twice in two colours - so rendering both puts two coincident
+    # surfaces in the same place and EEVEE z-fights across the whole
+    # cup. Chamber carries the view, Shell stays out of it.
+    bpy.data.objects['Shell'].hide_render = True
+
+    # Clear glass, so the fit is the subject and the cup is just the
+    # thing holding it.
+    #
+    # NOT transmission. A Transmission Weight of 1 is physically the
+    # right answer and it rendered the cup completely invisible in
+    # EEVEE - no silhouette, no rim, nothing - because screen-space
+    # refraction has nothing behind it to refract at these angles.
+    # Alpha driven by facing angle is what a clear part actually looks
+    # like to the eye: almost nothing face-on, bright where the
+    # surface turns away. That is the rim, the bore wall and the
+    # chamber's curve, which is the whole point of the shot.
+    def ghost(name, base, floor_a, edge_a, rough):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        nt = m.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        bsdf.inputs['Base Color'].default_value = base
+        bsdf.inputs['Roughness'].default_value = rough
+        bsdf.inputs['IOR'].default_value = 1.49          # acrylic
+        fres = nt.nodes.new('ShaderNodeFresnel')
+        fres.inputs['IOR'].default_value = 1.49
+        ramp = nt.nodes.new('ShaderNodeMapRange')
+        ramp.inputs['To Min'].default_value = floor_a
+        ramp.inputs['To Max'].default_value = edge_a
+        nt.links.new(fres.outputs['Fac'], ramp.inputs['Value'])
+        nt.links.new(ramp.outputs['Result'], bsdf.inputs['Alpha'])
+        for attr, val in (('blend_method', 'BLEND'),
+                          ('shadow_method', 'NONE'),
+                          ('show_transparent_back', False),
+                          ('use_backface_culling', False)):
+            if hasattr(m, attr):
+                try:
+                    setattr(m, attr, val)
+                except TypeError:
+                    pass
+        return m
+
+    glass = ghost('Cup (clear)', (0.80, 0.90, 0.96, 1.0), 0.10, 0.85, 0.05)
+    for name in ('Chamber', 'Cylinder'):
+        ob = bpy.data.objects[name]
+        ob.data.materials.clear()
+        ob.data.materials.append(glass)
+
+    # The body sheet is opaque, and it is drawn up over everything
+    # under vacuum - which is correct, and which hides the organs the
+    # shot is about. Ghosted, so you can see it pulled into the cup
+    # AND see what is underneath it.
+    skinm = ghost('Skin (ghost)', (0.85, 0.68, 0.58, 1.0), 0.14, 0.55, 0.5)
+    sk_ob = bpy.data.objects['Skin']
+    sk_ob.data.materials.clear()
+    sk_ob.data.materials.append(skinm)
+
 vis = [o for o in bpy.data.objects
        if o.type == 'MESH' and not o.hide_render]
 
+# What the shot is FRAMED on is not always what it shows. The body
+# sheet is 180 mm across and the cup is 120, so including the sheet in
+# the bounds pushed the camera back until the cup was a thumbnail in
+# the middle of a big empty plane. Frame on the cup and the organs;
+# the sheet can run out of frame, which is what a body does.
+frame_on = [o for o in vis if o.name != 'Skin'] if view == 'seated' else vis
+
 mn = mathutils.Vector((1e9,) * 3)
 mx = mathutils.Vector((-1e9,) * 3)
-for o in vis:
+for o in frame_on:
     for c in o.bound_box:
         w = o.matrix_world @ mathutils.Vector(c)
         mn = mathutils.Vector(map(min, mn, w))
@@ -65,8 +137,13 @@ scn.collection.objects.link(cam)
 # Frame from the camera's own field of view rather than a guessed
 # multiple of the radius: at lens 70 and 3.4x the complex was cropped.
 fov = 2 * math.atan(18.0 / cam_data.lens)
-d = radius / math.tan(fov / 2) * 1.35
-cam.location = centre + mathutils.Vector((d * 0.62, -d * 0.74, d * 0.26))
+d = radius / math.tan(fov / 2) * (1.32 if view == 'seated' else 1.35)
+if view == 'seated':
+    # Low and round to the side: the bore and the chamber both stay in
+    # frame, and you look into the cup instead of at the back of it.
+    cam.location = centre + mathutils.Vector((d * 0.70, -d * 0.66, d * 0.30))
+else:
+    cam.location = centre + mathutils.Vector((d * 0.62, -d * 0.74, d * 0.26))
 cam.rotation_euler = (centre - cam.location).to_track_quat('-Z', 'Y').to_euler()
 cam_data.clip_start = radius * 0.01
 cam_data.clip_end = radius * 40
