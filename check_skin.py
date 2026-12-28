@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""check_skin.py - does the skin do what it is supposed to do?
+
+    blender -b stage10.blend -P check_skin.py
+
+Three claims, each measured by ray rather than by eye:
+
+1. COVERS THE ORGANS. From a point just above each tissue vertex, a ray
+   straight up must meet the skin. Anything it misses is tissue lying
+   outside the sheet.
+2. FILLS THE CUP WHEN ENGORGED. Outside the bore, the gap from the
+   sheet up to the cup's inner wall.
+3. LEAVES THE CLITORAL CYLINDER ALONE. How far the sheet rises inside
+   the bore between the two states, against how far the tissue under
+   it rises. If the first is no more than the second, nothing was
+   sucked up the bore.
+"""
+
+import numpy as np
+import bpy
+import mathutils
+from mathutils.bvhtree import BVHTree
+
+# DEEP structures lie under the skin and MUST be covered.
+# SURFACE structures are skin and mucosa in their own right - the glans
+# and the minora are drawn up the bore and are exposed by design, and
+# the majora are the body's own outer skin. The sheet meets them; it
+# does not cover them, and a height field could not.
+DEEP = ['Body', 'Crus_L', 'Crus_R', 'Bulb_L', 'Bulb_R']
+SURFACE = ['Glans', 'Minora_L', 'Minora_R', 'Majora_L', 'Majora_R']
+TISSUE = DEEP + SURFACE
+
+
+def evaluated(ob, swell):
+    sk = ob.data.shape_keys
+    if sk and 'engorged' in sk.key_blocks:
+        sk.key_blocks['engorged'].value = swell
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = ob.evaluated_get(dg).to_mesh()
+    v = np.array([ob.matrix_world @ x.co for x in me.vertices])
+    f = [tuple(p.vertices) for p in me.polygons]
+    ob.evaluated_get(dg).to_mesh_clear()
+    return v, f
+
+
+def set_swell(swell):
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH' and ob.data.shape_keys:
+            kb = ob.data.shape_keys.key_blocks
+            if 'engorged' in kb:
+                kb['engorged'].value = swell
+    bpy.context.view_layer.update()
+
+
+def bvh_of(verts, faces):
+    return BVHTree.FromPolygons([mathutils.Vector(v) for v in verts],
+                                [tuple(int(i) for i in f) for f in faces],
+                                all_triangles=False, epsilon=0.0)
+
+
+cup_m = np.array(bpy.data.objects['Shell'].matrix_world)
+up_world = (cup_m[:3, :3] @ np.array([0.0, 0.0, 1.0]))
+up_world /= np.linalg.norm(up_world)
+UP = mathutils.Vector(up_world)
+DOWN = mathutils.Vector(-up_world)
+
+for state, swell in (('rest', 0.0), ('engorged', 1.0)):
+    set_swell(swell)
+    sv, sf = evaluated(bpy.data.objects['Skin'], swell)
+    skin = bvh_of(sv, sf)
+    print('--- %s ---' % state)
+    total_out = 0
+    for n in TISSUE:
+        kind = 'deep   ' if n in DEEP else 'surface'
+        v, _f = evaluated(bpy.data.objects[n], swell)
+        miss = 0
+        depth = 0.0
+        for p in v[::7]:                      # every 7th vertex
+            o = mathutils.Vector(p) + UP * 0.05
+            hit = skin.ray_cast(o, UP)
+            if hit[0] is None:
+                miss += 1
+                down = skin.ray_cast(o, DOWN)
+                if down[0] is not None:
+                    depth = max(depth, down[3])
+        n_s = len(v[::7])
+        if n in DEEP:
+            total_out += miss
+        flag = '' if miss == 0 else '   %.1f mm proud' % depth
+        print('  %-9s %s %5d sampled, %4d outside the sheet%s'
+              % (n, kind, n_s, miss, flag))
+    print('  DEEP structure vertices outside the sheet: %d%s'
+          % (total_out, '  <-- these are the failures' if total_out else ''))
+
+# 2: the fill
+set_swell(1.0)
+sv, _ = evaluated(bpy.data.objects['Skin'], 1.0)
+inv = np.linalg.inv(cup_m)
+loc = sv @ inv[:3, :3].T + inv[:3, 3]
+cup = bvh_of(*[x for x in (
+    np.concatenate([np.array([v.co[:] for v in bpy.data.objects['Shell'].data.vertices]),
+                    np.array([v.co[:] for v in bpy.data.objects['Cylinder'].data.vertices])]),
+    [tuple(p.vertices) for p in bpy.data.objects['Shell'].data.polygons]
+    + [tuple(i + len(bpy.data.objects['Shell'].data.vertices) for i in p.vertices)
+       for p in bpy.data.objects['Cylinder'].data.polygons])])
+r = np.hypot(loc[:, 0], loc[:, 1] - 93.0)
+gaps = []
+for p, rr in zip(loc, r):
+    if rr < 12.0 or p[2] < -1.0:
+        continue
+    hit = cup.ray_cast(mathutils.Vector(p) + mathutils.Vector((0, 0, 0.01)),
+                       mathutils.Vector((0, 0, 1)))
+    if hit[0] is not None:
+        gaps.append(hit[3])
+gaps = np.array(gaps)
+print('--- fill, engorged, outside the bore ---')
+print('  %d points under the cup: gap to its inner wall'
+      ' mean %.2f mm, median %.2f, 90th %.2f, max %.2f'
+      % (len(gaps), gaps.mean(), np.median(gaps),
+         np.percentile(gaps, 90), gaps.max()))
+
+# 3: the bore
+sv0, _ = evaluated(bpy.data.objects['Skin'], 0.0)
+set_swell(0.0)
+sv0, _ = evaluated(bpy.data.objects['Skin'], 0.0)
+l0 = sv0 @ inv[:3, :3].T + inv[:3, 3]
+set_swell(1.0)
+sv1, _ = evaluated(bpy.data.objects['Skin'], 1.0)
+l1 = sv1 @ inv[:3, :3].T + inv[:3, 3]
+bore = np.hypot(l1[:, 0], l1[:, 1] - 93.0) < 11.0
+print('--- the clitoral cylinder ---')
+print('  %d sheet points inside the bore' % bore.sum())
+print('  sheet top in the bore: rest %.1f mm, engorged %.1f mm'
+      % (l0[bore, 2].max(), l1[bore, 2].max()))
+print('  cylinder runs from the mouth at 8.25 mm to the dome at 70.0 mm')

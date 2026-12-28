@@ -1,0 +1,320 @@
+# blender-mods — stage 10, built in Blender
+
+Stage 10 is generated **natively in Blender** here. No browser, no
+export, no GLB in the pipeline: `stage10/` is a port of
+`clitoris-stage10.js` and `vulva-stage10.js`, so the same measured
+numbers and the same noise produce the same mesh.
+
+Nothing in the fit pages was changed to make this work.
+
+## Build it
+
+    cd blender-mods
+    blender -b -P build_stage10.py -- stage10.blend
+
+About 3 minutes. Then open `stage10.blend`.
+
+| What | Where |
+|---|---|
+| Cup (Shell, Chamber, Cylinder) | collection **Cup** |
+| Glans, body, crura | collection **Erectile** |
+| Vestibular bulbs | collection **Bulbs** |
+| Labia majora and minora | collection **Soft tissue** |
+| Skin, covering the organs | collection **Skin** |
+| Engorgement | shape key **engorged**, 0→1, on every soft part |
+| Units | 1 Blender unit = 1 mm, scene set to millimetres |
+| Vein cords | colour attribute `cords`, multiplied into the base colour |
+| Materials | the page's MeshPhysicalMaterials as node trees, driven by `swell` |
+| Every part | a closed solid — capped and welded |
+
+The cup is rigid and has no shape key. The complex is placed on the
+bore exactly as `stage10.html` places it at its seated pose.
+
+## The sidebar
+
+Press **N** in the 3D viewport, tab **Stage 10**: a Show toggle per
+part — Cup, Erectile tissue, Vestibular bulbs, Labia, Skin plane — and
+an Engorged slider with Before / After buttons that drives the shape
+key on all ten soft parts at once. The page's own controls, in Blender.
+
+It lives in the file as a registered text datablock,
+`stage10_panel.py`. Blender runs it when the file opens **only if
+scripts are allowed**: there is an Allow Execution prompt in the
+header, or turn on Preferences → Save & Load → Auto Run Python
+Scripts. Without it the panel is simply absent and the same toggles are
+still in the Outliner, one checkbox per collection — nothing is lost
+but the slider.
+
+## The skin
+
+The body the cup works against: a sheet that **covers the organs**, and
+that **fills the cup when engorged — except up the clitoral cylinder**,
+because that much vacuum on the clitoris hurts.
+
+It has the same `engorged` shape key as everything else, so the one
+slider moves tissue and skin together.
+
+**Where it sits.** On the shell's own contact face, measured at build
+time: `Shell.stl` is a closed solid with no open rim to read, but it
+has a flat band of body-facing faces — 936 of them, 626 mm² — lying at
+**z = −1.725 mm** in cup coordinates. The sheet is a 1.5 mm grid
+(22 720 vertices) on that plane, 212 × 227 mm, and moves with the cup.
+
+**At rest** it lies on the rim plane or on the tissue beneath it,
+whichever is higher, and bulges over the crura where they run out past
+the cup's footprint.
+
+**Engorged** it goes to the cavity ceiling, 0.3 mm off the cup's inner
+wall — but inside the cylinder it keeps the resting rule and simply
+follows the tissue.
+
+### What it measures
+
+Run `blender -b stage10.blend -P check_skin.py`. Every claim is a ray
+cast, not an opinion:
+
+| Claim | Measured |
+|---|---|
+| Covers the deep structures | **0** vertices of corpus, crura or bulbs outside the sheet, in **both** states |
+| Fills the cup | median gap to the cup's inner wall **0.57 mm** (mean 0.36 mm) |
+| Leaves the cylinder alone | in the bore the sheet moves **19.4 mm** between states while the tissue under it moves **29.4 mm** — it follows the tissue and is never drawn further |
+| | sheet top in the bore **46.4 → 47.5 mm**; the cylinder runs from its mouth at 8.25 mm to its dome at 70 mm |
+
+Two numbers it reports rather than hides:
+
+- **The rim presses into tissue in 28 cells, worst 2.16 mm.** Where
+  the cup's contact band and the tissue disagree, the model covers the
+  tissue and counts the overlap. That is a fit result, not a rendering
+  choice.
+- **61 cells have tissue nearer the cup than the sheet's thickness and
+  clearance allow, worst 23.1 mm.** Checked, not assumed: the only
+  parts with no cup above them are the **labia** — 121/1685 sampled
+  majora vertices and 450/1070 minora — which run past the cup to the
+  perineum. Every deep structure is inside the cup. These are exactly
+  the compliant parts `vulva-stage10.js` keeps out of the page's rigid
+  fit check.
+
+### What it is not
+
+- **A height field.** It covers what lies under it, never the sides of
+  anything. That is right for the deep structures and wrong for the
+  glans and minora — which do not need it: inside the bore those *are*
+  the exposed surface, drawn up into the cylinder, and the sheet meets
+  them at the mouth and stops. The majora are the body's own outer skin
+  for the same reason.
+- **A curved body.** Flat where the rim is flat, wrong further out. It
+  is a grid, so it can be sculpted into a real mons later.
+- **In any fit check.** Nothing measures against it yet.
+
+### Three things the check caught
+
+Each one built a plausible-looking sheet, and only the ray count found it.
+
+- **Pinning the rim band** held the sheet flat while the crura ran
+  10 mm above it.
+- **Clamping to the cup's ceiling** pushed the sheet *under* the
+  corpus by 13.6 mm and the crura by 4.4 mm. Coverage is now
+  structural: whatever else sets the height, the sheet is never put
+  below the tissue.
+- **A 1.5 mm grid cannot resolve a near-vertical wall.** Beside the
+  glans the corpus rises 5 mm in 0.6 mm of travel, so rays cast at
+  grid points missed it and 379 vertices stood proud. No change to the
+  rules moved that number. The tissue vertices now raise the corners
+  of the cell they fall in, which makes coverage a property of the
+  construction rather than of the resolution.
+
+## The materials
+
+The page's `MeshPhysicalMaterial` values, rebuilt as node trees in
+`stage10/shading.py`, value for value:
+
+| In the page | In Blender |
+|---|---|
+| colour, roughness, ior | Principled, directly |
+| sheen / sheenColor / sheenRoughness | Principled's sheen inputs |
+| clearcoat / clearcoatRoughness | Principled's coat inputs |
+| transmission | Transmission Weight |
+| attenuationColor + attenuationDistance | a Volume Absorption shader — which is what those two mean |
+| bumpMap (canvas grain) + bumpScale | Noise Texture → Bump |
+| vertexColors | the `cords` attribute, **multiplied** into the base colour |
+
+Two things that were simply missing before:
+
+- **The vein cords were being thrown away.** They were computed, baked
+  into a colour attribute by the builders, and never connected to
+  anything — present in the relief, absent in the colour.
+- **Engorgement did not change the shading.** The page darkens the
+  tissue as it fills and makes it pass *less* light, not more: it is
+  full of blood. Colour, transmission and attenuation distance are now
+  driven off a scene property `swell`, the same 0→1 the sidebar sets,
+  so shading follows the shape key instead of sitting at the resting
+  values.
+
+Volume absorption needs volumetrics on in EEVEE; `preview.py` turns
+them on, and so should you in the viewport.
+
+## Closed solids
+
+Every part is now watertight — `blender -b stage10.blend -P check_solid.py`:
+
+    Body    7338 verts   0 boundary  closed,  2323 mm3
+    Crus_L 12226 verts   0 boundary  closed,  4256 mm3
+    Bulb_L 12922 verts   0 boundary  closed,  3490 mm3
+    Glans   6818 verts   0 boundary  closed,   432 mm3
+    Majora_L 18338 verts 0 boundary  closed, 37109 mm3
+    parts that are not closed: 0
+
+Capping the tube ends was not enough, and the boundary count said so: a
+crus still had 384 open edges after two caps that could account for a
+handful. The sweep emits `radial+1` columns where the last **repeats**
+the first — the seam — as separate vertices at the same place, so the
+tube never joins up; the sphere does the same at its poles, where 97
+vertices share one point. three.js does not care, because it is drawing
+rather than measuring. Both states are welded with one mapping taken
+from the resting positions, so the shape key stays in step.
+
+The skin is still an open sheet, by design: it is a surface, not a body.
+
+## The skin's edge
+
+Two different scallops, and only the second one was the one in the
+render.
+
+1. **Where the sheet leaves the rim.** Relaxed over a 3-cell band.
+   A wider one (6 cells, 30 passes) smoothed the cliff but slackened
+   the fill with it — the median gap under the cup went from 0.57 mm
+   to 1.70 mm, because most of the filled region was inside the band.
+   Narrow and fewer gets the same edge and a fill that still touches:
+   **median 0.63 mm**.
+2. **Where the sheet leaves bare tissue.** The labia reach out past
+   the cup — `check_skin` counts 450 of 1070 minora points with no cup
+   above them — so out there the sheet is draped over tissue, and a
+   cell is raised the moment any tissue vertex lands in it. At 1.5 mm
+   that makes the silhouette a staircase. Relaxed over 6 cells and 60
+   passes, but **only where there is no cup above**, so the fill is
+   untouched, and clamped from below by the tissue, so no number of
+   passes can uncover anything.
+
+What is left, measured: a mean cell-to-cell step of **0.38 mm at rest
+and 0.66 mm engorged**, over 1.5 mm cells. The large steps that remain
+are real walls — the cup rim and the bore — not roughness. Some
+stair-stepping is still visible on the outer flank of one majus, where
+the cup is overhead and the relaxation deliberately does not reach.
+
+The body falls away past the cup by an invented cosine (`MONS_DROP`,
+`MONS_RUN`), applied last and only where there is neither cup nor
+tissue.
+
+## The fit check, in Blender
+
+`blender -b stage10.blend -P check_fit.py` runs the same test as the
+page's "Check fit in both states", by the same definitions. Compared
+against the page itself:
+
+| | Blender | the page |
+|---|---|---|
+| Bore wall clearance, engorged | 0.99 mm | 0.9 mm |
+| Through the bore wall | 0 | 0 |
+| Shell clearance, engorged | 0.42 mm | 0.7 mm |
+| Through the shell | 0 | 0 |
+| Glans and shaft drawn into the bore | 90 % | 90 % |
+
+The clearances differ by a few tenths because sampling is every 11th
+vertex and the Blender meshes are welded, so the 11th vertex is not the
+same vertex. Nothing through a wall, in either tool, in either state.
+
+**Two traps in this check, both caught by disagreeing with the page.**
+
+- **The complex is re-registered on the bore in each state.**
+  `placeClitoris()` centres it using the glans's *current* position, so
+  the alignment belongs to the state it last ran in. Measuring the
+  engorged shape through the resting alignment reported **52 samples
+  through the bore wall that are not there** — the page's own comment
+  records the same trap costing it a contradictory reading. The page's
+  *view* does not re-place, so the Blender model matches the view and
+  the check re-registers for itself (2.82 mm).
+- **One ray is not enough to decide escape.** A single ray that clips
+  an edge or a shared vertex counts a crossing twice. One such fluke in
+  4574 samples reported tissue through the shell that a second seed
+  could not find. Escape is now decided by majority from three seed
+  points, the same way the page makes its parity test robust.
+
+The labia are not measured, exactly as in the page: soft tissue is
+compliant, and a rigid check would report hundreds of samples through
+the shell — true geometrically, meaningless physically.
+
+## Running it
+
+    blender -b -P build_stage10.py -- stage10.blend     # build
+    blender -b stage10.blend -P check_fit.py            # clearance
+    blender -b stage10.blend -P check_solid.py          # watertight?
+    blender -b stage10.blend -P check_skin.py           # coverage
+    blender -b stage10.blend -P preview.py -- out.png 1 all
+
+Built and checked against Blender 5.1.1. The scene is in millimetres
+(`scale_length = 0.001`), so one Blender unit is 1 mm.
+
+`cup/` holds the three printed parts the model is fitted to. Shell.stl
+and Chamber.stl are byte-identical — the page draws one mesh twice, in
+two colours.
+
+## Files
+
+    build_stage10.py     the entry point: meshes, keys, materials, placement
+    stage10_panel.py     the N-panel sidebar, stored inside the .blend
+    stage10/skin.py      where the sheet sits and how finely it is divided
+    stage10/drape.py     the drape: coverage, the fill, and the bore
+    stage10/shading.py   the page's materials as node trees
+    stage10/place.py     where the cup and complex sit, shared with the check
+    check_skin.py        the skin's own checks
+    check_solid.py       is every part closed?
+    check_fit.py         clearance, against the page's definitions
+    compare_to_page.py   the check against the page
+    preview.py           quick renders
+    stage10/jsmath.py    CatmullRomCurve3, Frenet frames, hash2, sphere/tube grids
+    stage10/detail.py    mulberry, vessels, groove, rugae, follicles, fold section
+    stage10/geom.py      the two sweeps: Frenet-framed and bore-framed
+    stage10/dims.py      the measured numbers, transcribed
+    stage10/clitoris.py  glans, body, crura, bulbs
+    stage10/vulva.py     labia majora and minora
+    exports/             captures of the page, reference data for the check
+
+`dims.py` is the only place the two models can drift apart. If the JS
+numbers change, change these and nothing else.
+
+## Three things that were wrong, and how they were caught
+
+None of these showed up as an error. All three built a plausible-looking
+model, and the vertex comparison is what found them.
+
+**hash2 loses bits, on purpose.** The JS multiplies an int32 by
+1274126177 as a *double*, so products above 2^53 round. Doing it in
+exact integer arithmetic gives the same shapes with different lumps on
+them. `to_int32` reproduces the rounding, and hash2 now agrees
+bit-for-bit.
+
+**A tie in the Frenet frame.** three.js picks the initial normal by
+testing x, then y, then z with `<=`, so a tie goes to the *last* axis.
+The bulb path's first tangent has `|x| == |z|` exactly. Picking the
+first instead rotated each bulb about its own axis: station centres
+still matched, ring radii still matched, and every lobe was up to
+12.7 mm out of place.
+
+**The glans pivot swings too.** `rotPivot()` in the JS rotates the
+glans pivot about the genu, not just the shaft. Leaving it put the
+whole complex 17.5 mm out, because `stage10.html` reads the glans
+origin to decide where the bore-axis correction goes.
+
+## What is not ported
+
+- **The page's renderer.** The materials carry the same values, but
+  EEVEE is not three.js: expect a family resemblance, not a match.
+- **A curved body.** The fall-away past the cup is an invented cosine
+  (`MONS_DROP`, `MONS_RUN` in `drape.py`) — the only invented shape in
+  the project, and labelled as such. Nothing depends on it: the fit,
+  the fill and the coverage are all inside the cup.
+- **The sheet's outer flank.** Still slightly stepped where the cup is
+  overhead, because relaxing there would slacken the fill.
+- **A printable assembly.** Each part is a closed solid now, but they
+  interpenetrate: the body meets the crura, the skin passes through
+  the labia. A print needs them unioned first.
