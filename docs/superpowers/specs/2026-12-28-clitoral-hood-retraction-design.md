@@ -131,12 +131,42 @@ over a **grid**: engorgement in {0, 1} x retraction in {0, 0.25, 0.5,
 corner weights, bilinear - the same trick the draw-in ladder uses in one
 dimension.
 
+### Which vacuum
+
+The cup is a TWO-PART vacuum device, and anything here that says
+"vacuum" has to say which one.
+
+- **The chamber**, over the labia minora, runs a near-constant vacuum.
+  Its job is retention: it draws the minora in, holds the cup on the
+  body, and that grip is what keeps the clitoral cylinder in place.
+  **This is what the skin draw-in ladder already models.**
+- **The cylinder**, over the clitoris, is the variable one. It draws
+  the clitoris up the bore. **This is what drives hood retraction.**
+
+The order matters and is worth stating: chamber vacuum attaches the
+cup, which holds the cylinder in position, and only then does the
+clitoris engorge.
+
+**The air pulse is out of scope.** The cylinder's vacuum can be
+modulated after engorgement to give an air-pulse effect. Morris was
+asked directly on 2026-12-28 whether to model it and said no - he
+wanted the two-part plan recorded, not a time axis in the model. No
+animation, no pulse-phase control, no timeline.
+
 ### What drives it
 
 The panel already carries engorgement (0..1) and draw-in (mm, the
 vacuum). Retraction is driven from both:
 
-    r = max(engorge, vacuum) , vacuum = draw_in / FULL_AT
+    r = max(engorge, cylinder_vacuum)
+
+In the model today there is one vacuum control, the draw-in ladder,
+which is the CHAMBER. Since the chamber is near-constant in use and the
+cylinder is the one that varies, the hood's manual slider IS the
+cylinder vacuum as far as this model is concerned, and the driven
+default ties it to engorgement:
+
+    cylinder_vacuum = draw_in / FULL_AT, unless overridden
 
 so that either alone can start the hood moving and both together take
 it all the way. This lands Morris's three states:
