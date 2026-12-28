@@ -1,5 +1,19 @@
 # blender-mods — stage 10, built in Blender
 
+![The erectile complex, engorged](preview-complex-1.png)
+
+*The erectile complex at full engorgement: glans, body, crura and the
+vestibular bulbs. The red and blue tracery is the vein network, carried
+as a colour attribute off the generator and multiplied into the shading.
+Rendered from `stage10.blend` by `preview.py` — nothing retouched.*
+
+| | |
+|:--:|:--:|
+| ![](preview-tissue-1.png) | ![](preview-skinonly-1.png) |
+| **Soft tissue** — labia majora and minora, engorged | **The body sheet** — draped over the organs, filling the cup |
+| ![](preview-complex-0.png) | ![](preview-skin-1.png) |
+| **At rest** — the same parts, shape key at 0 | **Together** — tissue under the skin |
+
 Stage 10 is generated **natively in Blender** here. No browser, no
 export, no GLB in the pipeline: `stage10/` is a port of
 `clitoris-stage10.js` and `vulva-stage10.js`, so the same measured
