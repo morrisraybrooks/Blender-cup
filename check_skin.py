@@ -21,6 +21,13 @@ import bpy
 import mathutils
 from mathutils.bvhtree import BVHTree
 
+import os                                                   # noqa: E402
+import sys                                                  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(
+    os.path.abspath(__file__)), 'stage10'))
+from state import set_state                                 # noqa: E402
+
+
 # DEEP structures lie under the skin and MUST be covered.
 # SURFACE structures are skin and mucosa in their own right - the glans
 # and the minora are drawn up the bore and are exposed by design, and
@@ -67,12 +74,12 @@ def set_draw_in(key):
 
 
 def set_swell(swell):
-    for ob in bpy.data.objects:
-        if ob.type == 'MESH' and ob.data.shape_keys:
-            kb = ob.data.shape_keys.key_blocks
-            if 'engorged' in kb:
-                kb['engorged'].value = swell
-    bpy.context.view_layer.update()
+    # One shared setter - see stage10/state.py. This used to set the
+    # 'engorged' key alone, which with a retracting hood means measuring
+    # the body fully swollen with its hood still forward: a state the
+    # vacuum never produces, so coverage measured there answers a
+    # question nobody asked.
+    set_state(swell)
 
 
 def bvh_of(verts, faces):

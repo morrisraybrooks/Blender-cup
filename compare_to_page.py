@@ -25,19 +25,32 @@ import bpy
 import mathutils
 from mathutils.kdtree import KDTree
 
+import os                                                   # noqa: E402
+import sys                                                  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(
+    os.path.abspath(__file__)), 'stage10'))
+from state import set_state                                 # noqa: E402
+
+
 a = sys.argv
 args = a[a.index('--') + 1:] if '--' in a else []
 glb = args[0] if args else 'exports/stage10-before.glb'
 engorged = len(args) > 1 and args[1] == 'engorged'
 
 if engorged:
-    # The page's slider at 1; here that is every shape key at 1. The
-    # cup has none and does not move, which is the point of it.
-    for ob in bpy.data.objects:
-        if ob.type == 'MESH' and ob.data.shape_keys:
-            for kb in ob.data.shape_keys.key_blocks[1:]:
-                kb.value = 1.0
-    bpy.context.view_layer.update()
+    # The page's slider at 1, with the hood HELD FORWARD at r = 0.
+    #
+    # This used to say "every shape key at 1", which was the same thing
+    # when every object had exactly one key. The minora now have nine,
+    # and nine additive displacements at full value put the labium 40
+    # mm from where it belongs - in the one script whose job is to
+    # notice when geometry is 5e-05 mm from where it belongs. It
+    # printed a number either way, which is what made it dangerous.
+    #
+    # r = 0 is not a default here, it IS the comparison: the page has
+    # no hood retraction, so the only state of this model the page can
+    # be compared against is the one with the hood forward.
+    set_state(1.0, 0.0)
 
 # GLB node names from labelScene(), in traverse order, to our names.
 PAIRS = [('Erectile_0', 'Glans'), ('Erectile_1', 'Body'),

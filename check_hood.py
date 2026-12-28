@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(HERE, 'stage10'))
 sys.path.insert(0, HERE)
 
 from anatomy import RETRACTIONS, ENGORGEMENTS, key_name      # noqa: E402
+from state import set_state, corner_weights                 # noqa: E402
 
 fails = []
 
@@ -124,6 +125,57 @@ check(nl == nr,
       % (nl, nr))
 check(abs(ml - mr) < 0.5,
       'the two sides retract differently: mean %.2f vs %.2f mm' % (ml, mr))
+
+# ---- the blend between rungs ----
+#
+# Nine additive shape keys is the shape of a silent failure. Set them
+# all to 1 and the labium flies 40 mm off; every check still "passes"
+# because nothing asserts on the total. So the weights are asserted
+# directly, and they are asserted to SUM TO ONE - a sum of 0.9999
+# scales the whole labium toward the origin and looks like nothing.
+for e in (0.0, 0.3, 0.5, 1.0):
+    for r in (0.0, 0.1, 0.25, 0.6, 0.75, 1.0):
+        w = corner_weights(e, r)
+        tot = sum(w.values())
+        check(abs(tot - 1.0) < 1e-9,
+              'weights at (%g, %g) sum to %.12f' % (e, r, tot))
+        check(all(v >= -1e-12 for v in w.values()),
+              'negative weight at (%g, %g): %s' % (e, r, w))
+        for k in w:
+            check(k is None or k in [key_name(a, b) for a in ENGORGEMENTS
+                                     for b in RETRACTIONS],
+                  'weights name a key that does not exist: %s' % k)
+
+check(corner_weights(1.0, 0.0) == {'engorged': 1.0},
+      'full engorgement, hood forward is not the plain engorged key: %s'
+      % corner_weights(1.0, 0.0))
+check(corner_weights(0.0, 0.0) == {None: 1.0},
+      'rest is not the basis alone: %s' % corner_weights(0.0, 0.0))
+
+# Review Focus 4: between rungs at full engorgement - the far corner is
+# the one most likely to be mis-indexed.
+w = corner_weights(1.0, 0.6)
+live = set(k for k, v in w.items() if v > 1e-12)
+check(live == {'engorged hood 0.5', 'engorged hood 0.75'},
+      'r=0.6 at full engorgement blends %s' % sorted(live, key=str))
+
+# And it has to actually land there in the scene, between the two
+# solved shapes rather than past either.
+lo = key_verts('Minora_L', 'engorged hood 0.5')
+hi = key_verts('Minora_L', 'engorged hood 0.75')
+set_state(1.0, 0.6)
+ob = bpy.data.objects['Minora_L']
+got = np.array([list(v.co) for v in ob.evaluated_get(
+    bpy.context.evaluated_depsgraph_get()).data.vertices])
+span = np.linalg.norm(hi - lo, axis=1)
+off = (np.linalg.norm(got - lo, axis=1) + np.linalg.norm(got - hi, axis=1)
+       - span)
+check(float(np.abs(off).max()) < 1e-3,
+      'r=0.6 does not lie between its two rungs; off by %.4f mm'
+      % float(np.abs(off).max()))
+print('r=0.6 at full engorgement lies between its rungs within %.1e mm'
+      % float(np.abs(off).max()))
+set_state(0.0, 0.0)
 
 print()
 if fails:

@@ -55,6 +55,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 'stage10'))
 from place import cup_matrix, complex_matrix          # noqa: E402
+from state import set_state                          # noqa: E402
 
 STEP = 11
 SEATED_MM = 1.5
@@ -65,12 +66,11 @@ ENVELOPE = ['Crus_L', 'Crus_R', 'Bulb_L', 'Bulb_R']
 
 
 def set_swell(v):
-    for ob in bpy.data.objects:
-        if ob.type == 'MESH' and ob.data.shape_keys:
-            kb = ob.data.shape_keys.key_blocks
-            if 'engorged' in kb:
-                kb['engorged'].value = v
-    bpy.context.view_layer.update()
+    # One shared setter - see stage10/state.py. Setting the 'engorged'
+    # key alone would measure the body fully swollen with its hood
+    # still forward, and report that clearance as if the cup had to
+    # accommodate it.
+    set_state(v)
 
 
 def world_mesh(ob):
