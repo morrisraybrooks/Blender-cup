@@ -37,8 +37,21 @@ def tube_geo(points, radius_at, seg=72, radial=22, detail=None, color_at=None):
 
 
 def tube_framed(points, seg, radial, section_fn, axis_pt, axis_dir,
-                wrap_at=None):
-    """The bore-framed sweep. section_fn(t, a, dir) -> radius in mm."""
+                wrap_at=None, t_map=None):
+    """The bore-framed sweep. section_fn(t, a, dir) -> radius in mm.
+
+    `t_map` separates WHERE THE TISSUE IS from WHICH TISSUE IT IS.
+
+    Without it the station parameter does both jobs: it picks the point
+    on the curve and it indexes the cross-section. That is fine for a
+    fold that only ever sits in one place, and wrong for a hood, which
+    slides back over itself while remaining the same tissue.
+
+    Given `t_map`, the curve is sampled at `t_map(t)` while the section
+    is still evaluated at `t`. So the prepuce compresses back along the
+    path carrying its own taper, ruffle and rugae with it, rather than
+    being re-tapered to whatever the new position would have had.
+    """
     curve = CatmullRom(points)
     axis_pt = np.asarray(axis_pt, dtype=np.float64)
     axis_dir = np.asarray(axis_dir, dtype=np.float64)
@@ -53,9 +66,10 @@ def tube_framed(points, seg, radial, section_fn, axis_pt, axis_dir,
     along = np.empty(n_st)
 
     for s in range(n_st):
-        t = s / seg
-        p = curve.get_point_at(t)
-        tn = curve.get_tangent_at(t)
+        t = s / seg                      # material: which tissue this is
+        tc = float(t_map(t)) if t_map else t   # where it now sits
+        p = curve.get_point_at(tc)
+        tn = curve.get_tangent_at(tc)
         tn = tn / (np.linalg.norm(tn) or 1.0)
         tmp = p - axis_pt
         tmp = tmp - axis_dir * np.dot(tmp, axis_dir)

@@ -56,6 +56,47 @@ check(np.all(np.diff(out) >= 0.0),
 check(len(np.unique(np.round(out, 12))) == len(out) or R_MAX < 1.0,
       'stations collapsed onto each other, which makes zero-area faces')
 
+# ---- the sweep itself, on a remapped parameter ----
+#
+# The point of t_map is that it moves the CURVE sample without moving
+# the material coordinate: the tissue keeps its own cross-section and
+# slides along the path, rather than being re-tapered where it lands.
+from geom import tube_framed                                  # noqa: E402
+
+PATH = [[0.0, 27.4, 18], [3.5, 28.2, 14], [6.0, 27.0, 6], [7.0, 22.5, -2],
+        [7.2, 19.0, -10], [7.3, 17.5, -15], [8.6, 14.0, -19],
+        [12.3, 2.0, -28], [12.4, -18.0, -30], [10.2, -36.0, -30],
+        [5.6, -52.0, -31]]
+SEG, RAD = 180, 16
+
+
+def sweep(t_map=None):
+    sec = lambda t, a: 3.0 + 0.0 * np.asarray(t)
+    v, f = tube_framed(PATH, SEG, RAD, sec,
+                       [0.0, 20.8, 0.0], [0.0, 0.0, 1.0], None, t_map)
+    return np.asarray(v)
+
+
+base = sweep(None)
+ident = sweep(lambda t: t)
+check(np.abs(base - ident).max() == 0.0,
+      'an identity t_map changed the sweep by %.3e'
+      % float(np.abs(base - ident).max()))
+
+full = sweep(lambda t: retract_t(t, 1.0))
+check(np.abs(full - base).max() > 1.0, 'r=1 did not move the sweep')
+
+# Every station past the head must be untouched, in the mesh and not
+# just in the parameter.
+n_rad = RAD + 1
+first_post = int(np.ceil(HEAD_FRAC * SEG)) + 1
+moved = np.abs(full - base).reshape(SEG + 1, n_rad, 3)[first_post:].max()
+check(moved < 1e-9,
+      'retraction moved the posterior sweep by %.3e mm' % float(moved))
+print('posterior sweep moved %.2e mm; head margin moved %.2f mm'
+      % (float(moved),
+         float(np.abs(full - base).reshape(SEG + 1, n_rad, 3)[0].max())))
+
 print('HEAD_FRAC %.4f  R_MAX %.3f' % (HEAD_FRAC, R_MAX))
 print('free margin by r %s: %s'
       % (list(RETRACTIONS), ' '.join('%.4f' % s for s in starts)))
