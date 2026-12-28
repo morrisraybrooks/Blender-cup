@@ -45,6 +45,11 @@ SHOW = {
     'skinonly': ('Skin',),
     'all': ('Cup', 'Erectile', 'Bulbs', 'Soft tissue', 'Skin'),
     'seated': ('Cup', 'Erectile', 'Bulbs', 'Soft tissue', 'Skin'),
+    # The glans and its hood, close. The hood is part of the minora in
+    # this model - the page joined the prepuce to them at stage 10 -
+    # so the soft tissue has to be on to see it at all.
+    'hood': ('Erectile', 'Soft tissue'),
+    'hoodskin': ('Erectile', 'Soft tissue', 'Skin'),
 }[view]
 for col in bpy.data.collections:
     on = col.name in SHOW
@@ -119,7 +124,14 @@ vis = [o for o in bpy.data.objects
 # the bounds pushed the camera back until the cup was a thumbnail in
 # the middle of a big empty plane. Frame on the cup and the organs;
 # the sheet can run out of frame, which is what a body does.
-frame_on = [o for o in vis if o.name != 'Skin'] if view == 'seated' else vis
+if view == 'seated':
+    frame_on = [o for o in vis if o.name != 'Skin']
+elif view in ('hood', 'hoodskin'):
+    # Frame on the glans alone, then pull back by hand: framing on the
+    # labia as well puts the subject in the middle distance.
+    frame_on = [o for o in vis if o.name == 'Glans']
+else:
+    frame_on = vis
 
 mn = mathutils.Vector((1e9,) * 3)
 mx = mathutils.Vector((-1e9,) * 3)
@@ -138,8 +150,31 @@ scn.collection.objects.link(cam)
 # Frame from the camera's own field of view rather than a guessed
 # multiple of the radius: at lens 70 and 3.4x the complex was cropped.
 fov = 2 * math.atan(18.0 / cam_data.lens)
-d = radius / math.tan(fov / 2) * (1.32 if view == 'seated' else 1.35)
-if view == 'seated':
+ZOOM = {"seated": 1.32, "hood": 7.0, "hoodskin": 7.0}
+d = radius / math.tan(fov / 2) * ZOOM.get(view, 1.35)
+if view in ('hood', 'hoodskin'):
+    # Point the camera OUTWARD along the line from the vulva to the
+    # glans. Choosing a direction by hand put the camera inside the
+    # labia majora and the render was a wall of tissue sliced by the
+    # near clip plane. This cannot do that: by construction it stands
+    # off the glans on the side away from everything else.
+    body = [o for o in vis if o.name.startswith(('Majora', 'Minora'))]
+    acc = mathutils.Vector()
+    n = 0
+    for o in body:
+        for c in o.bound_box:
+            acc += o.matrix_world @ mathutils.Vector(c)
+            n += 1
+    away = (centre - acc / n) if n else mathutils.Vector((0, -1, 0))
+    away.normalize()
+    # Tilt it slightly off that axis so the hood reads in relief
+    # rather than straight on.
+    side = away.cross(mathutils.Vector((0, 0, 1)))
+    if side.length < 1e-6:
+        side = mathutils.Vector((1, 0, 0))
+    side.normalize()
+    cam.location = centre + (away * 0.94 + side * 0.34) * d
+elif view == 'seated':
     # Low and round to the side: the bore and the chamber both stay in
     # frame, and you look into the cup instead of at the back of it.
     cam.location = centre + mathutils.Vector((d * 0.70, -d * 0.66, d * 0.30))
