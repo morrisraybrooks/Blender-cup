@@ -43,6 +43,29 @@ def evaluated(ob, swell):
     return v, f
 
 
+def mesh_now(ob):
+    """The mesh exactly as the shape keys currently stand - unlike
+    evaluated(), which sets the engorged key on its way past."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = ob.evaluated_get(dg).to_mesh()
+    v = np.array([ob.matrix_world @ x.co for x in me.vertices])
+    f = [tuple(p.vertices) for p in me.polygons]
+    ob.evaluated_get(dg).to_mesh_clear()
+    return v, f
+
+
+def set_draw_in(key):
+    """Put the skin on one rung of the draw-in ladder.
+
+    A shallow draw-in must not be able to uncover anything: the floor
+    wins over the vacuum at every rung, so the coverage check has to
+    pass at all of them, not only at full.
+    """
+    sk = bpy.data.objects['Skin'].data.shape_keys
+    for kb in sk.key_blocks[1:]:
+        kb.value = 1.0 if kb.name == key else 0.0
+
+
 def set_swell(swell):
     for ob in bpy.data.objects:
         if ob.type == 'MESH' and ob.data.shape_keys:
@@ -113,6 +136,27 @@ for p, rr in zip(loc, r):
     if hit[0] is not None:
         gaps.append(hit[3])
 gaps = np.array(gaps)
+# ---- coverage at every rung of the draw-in ladder ----
+print('--- coverage at each draw-in depth (tissue fully engorged) ---')
+set_swell(1.0)
+sk = bpy.data.objects['Skin'].data.shape_keys
+for kb in sk.key_blocks[1:]:
+    set_draw_in(kb.name)
+    sv, sf = mesh_now(bpy.data.objects['Skin'])
+    sheet = bvh_of(sv, sf)
+    bad = 0
+    for name in DEEP:
+        v, _f = mesh_now(bpy.data.objects[name])
+        for p in v:
+            hit = sheet.ray_cast(p, UP, 500.0)
+            if hit[0] is None:
+                bad += 1
+    print('  %-10s DEEP structure vertices outside the sheet: %d'
+          % (kb.name, bad))
+    if bad:
+        print('    FAIL: a draw-in setting uncovered tissue')
+set_draw_in('engorged')
+
 print('--- fill, engorged, outside the bore ---')
 print('  %d points under the cup: gap to its inner wall'
       ' mean %.2f mm, median %.2f, 90th %.2f, max %.2f'

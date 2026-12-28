@@ -142,6 +142,63 @@ try:
     if vals != {1.0} or abs(scn.get('swell', 0) - 1.0) > 1e-9:
         fails.append('master swell did not set everything')
 
+    # The draw-in ladder: every rung must land exactly on its own
+    # solved shape, and between rungs it must sit between them. A
+    # slider that quietly extrapolated would show a cup sealing when
+    # it does not.
+    import numpy as _np
+    skin = bpy.data.objects['Skin']
+    kbs = skin.data.shape_keys.key_blocks
+
+    def sheet_now():
+        dgx = bpy.context.evaluated_depsgraph_get()
+        m = skin.evaluated_get(dgx).to_mesh()
+        a = _np.array([list(v.co) for v in m.vertices])
+        skin.evaluated_get(dgx).to_mesh_clear()
+        return a
+
+    rungs = P._ladder()
+    print('draw-in ladder:', [('full' if mm >= P.FULL_AT else mm)
+                              for mm, _ in rungs])
+    worst = 0.0
+    for mm, key in rungs:
+        scn.stage10_draw_in = mm
+        want = _np.array([list(v.co) for v in kbs[key].data])
+        worst = max(worst, float(_np.abs(sheet_now() - want).max()))
+    print('each rung lands on its own solved shape: worst %.2e mm' % worst)
+    if worst > 1e-4:
+        fails.append('draw-in rung did not land on its shape key')
+
+    scn.stage10_draw_in = 0.0
+    basis = sheet_now()
+    rises = []
+    for mm in (0.0, 5.0, 12.5, 20.0, 30.0, P.FULL_AT):
+        scn.stage10_draw_in = mm
+        rises.append(float(_np.abs(sheet_now() - basis)[:, 2].max()))
+    print('rise by draw-in 0/5/12.5/20/30/full:',
+          ' '.join('%.1f' % r for r in rises))
+    if any(b < a - 1e-6 for a, b in zip(rises, rises[1:])):
+        fails.append('draw-in is not monotonic: %s' % rises)
+
+    scn.stage10_draw_in = 12.5
+    mid = sheet_now()
+    scn.stage10_draw_in = 10.0
+    lo_s = sheet_now()
+    scn.stage10_draw_in = 15.0
+    hi_s = sheet_now()
+    between = bool(_np.all(mid[:, 2] <= _np.maximum(lo_s[:, 2], hi_s[:, 2])
+                           + 1e-4)
+                   and _np.all(mid[:, 2] >= _np.minimum(lo_s[:, 2], hi_s[:, 2])
+                               - 1e-4))
+    print('12.5 mm sits between the 10 and 15 mm solutions:', between)
+    if not between:
+        fails.append('draw-in interpolation left the bracketing pair')
+
+    scn.stage10_swell = 1.0
+    print('master engorged also set draw-in to %.1f mm' % scn.stage10_draw_in)
+    if abs(scn.stage10_draw_in - P.FULL_AT) > 1e-6:
+        fails.append('master swell did not take the skin with it')
+
     scn.stage10_swell_labia = 0.0
     lab = bpy.data.objects['Majora_L'].data.shape_keys \
         .key_blocks['engorged'].value

@@ -5,7 +5,8 @@ Press N in the 3D viewport, tab "Stage 10".
 Five sections:
 
   SHOW      what is drawn, by collection and by cup part
-  STATE     engorgement, all together or one group at a time
+  STATE     engorgement, all together or one group at a time, and
+            the vacuum: how far the body is drawn into the cup
   FIT       the page's seated pose, live: depth, height, reach, pitch,
             scale, drop. These MOVE things rather than rebuild them.
   MEASURE   clearance against the cup, on demand
@@ -56,8 +57,16 @@ CUP_PARTS = ('Shell', 'Chamber', 'Cylinder')
 GROUPS = {
     'erectile': ('Glans', 'Body', 'Crus_L', 'Crus_R', 'Bulb_L', 'Bulb_R'),
     'labia': ('Majora_L', 'Majora_R', 'Minora_L', 'Minora_R'),
-    'skin': ('Skin',),
 }
+# The skin is NOT a group here. Its state is not "how engorged" but
+# "how far the vacuum has drawn it into the cup", which is a ladder of
+# separately solved shape keys - see the draw-in section below.
+
+# Where the unrestricted solve sits on the millimetre scale. The top
+# rung is not a limit at all: it is the sheet taken as far as the cup
+# allows, which measures about 52 mm at the highest point. 45 is where
+# it is put on the slider, above the deepest real limit of 40.
+FULL_AT = 45.0
 
 # The seated pose, and the placement maths, copied from stage10/dims.py
 # and stage10/place.py.
@@ -209,10 +218,12 @@ def _swell_objects(names, value):
 
 
 def _get_swell(self):
-    for ob in bpy.data.objects:
-        sk = ob.data.shape_keys if ob.type == 'MESH' else None
-        if sk and 'engorged' in sk.key_blocks:
-            return sk.key_blocks['engorged'].value
+    # Read a TISSUE part, not whatever comes first in bpy.data: the
+    # skin's keys are the draw-in ladder and mean something else.
+    ob = bpy.data.objects.get('Glans')
+    sk = ob.data.shape_keys if ob else None
+    if sk and 'engorged' in sk.key_blocks:
+        return sk.key_blocks['engorged'].value
     return 0.0
 
 
@@ -225,6 +236,9 @@ def _set_swell(self, value):
         _swell_objects(g, value)
     for k in GROUPS:
         self['stage10_swell_' + k] = value
+    # The body is drawn in by the same vacuum, so the master takes the
+    # skin with it. The draw-in slider overrides it afterwards.
+    _set_draw_in(self, FULL_AT * float(value))
 
 
 def _make_group_swell(key):
@@ -235,6 +249,60 @@ def _make_group_swell(key):
         self['stage10_swell_' + key] = value
         _swell_objects(GROUPS[key], value)
     return getter, setter
+
+
+# ------------------------------------------------------- the draw-in
+
+def _ladder():
+    """The baked draw-in depths, in millimetres, with their key names.
+
+    Read off the Skin object rather than hard-coded, so changing the
+    ladder in build_stage10.py cannot leave the slider lying about
+    which depths actually exist.
+    """
+    ob = bpy.data.objects.get('Skin')
+    if not ob or not ob.data.shape_keys:
+        return []
+    caps = list(ob.get('stage10_draw_ins', []))
+    keys = [kb.name for kb in ob.data.shape_keys.key_blocks[1:]]
+    return [(FULL_AT if c < 0 else float(c), n)
+            for c, n in zip(caps, keys)]
+
+
+def _set_draw_in(self, value):
+    """Put the sheet at a draw-in depth, blending the two rungs it
+    falls between.
+
+    Shape keys add their offsets from the basis, so two keys at w and
+    1-w give exactly the straight line between those two solutions.
+    Every rung is a real re-solve of the drape at that limit, so what
+    the slider interpolates is a pair of correct answers rather than a
+    guess scaled off one.
+    """
+    self['stage10_draw_in'] = float(value)
+    rungs = _ladder()
+    ob = bpy.data.objects.get('Skin')
+    if not rungs or not ob:
+        return
+    for kb in ob.data.shape_keys.key_blocks[1:]:
+        kb.value = 0.0
+    if value <= 0.0:
+        return
+    prev_mm, prev_key = 0.0, None
+    for mm, key in rungs:
+        if value <= mm:
+            span = mm - prev_mm
+            w = 1.0 if span <= 0 else (value - prev_mm) / span
+            ob.data.shape_keys.key_blocks[key].value = w
+            if prev_key is not None:
+                ob.data.shape_keys.key_blocks[prev_key].value = 1.0 - w
+            return
+        prev_mm, prev_key = mm, key
+    ob.data.shape_keys.key_blocks[rungs[-1][1]].value = 1.0
+
+
+def _get_draw_in(self):
+    return self.get('stage10_draw_in', 0.0)
 
 
 # ------------------------------------------------------- show / hide
@@ -541,7 +609,18 @@ class STAGE10_PT_state(bpy.types.Panel):
         col = lay.column(align=True)
         col.prop(scn, "stage10_swell_erectile", text="Erectile", slider=True)
         col.prop(scn, "stage10_swell_labia", text="Labia", slider=True)
-        col.prop(scn, "stage10_swell_skin", text="Body skin", slider=True)
+
+        lay.separator()
+        lay.label(text="Vacuum: how far the body is drawn in")
+        lay.prop(scn, "stage10_draw_in", text="Draw-in")
+        rungs = _ladder()
+        if rungs:
+            row = lay.row(align=True)
+            for mm, _k in rungs:
+                row.operator("stage10.set_draw_in",
+                             text=("Full" if mm >= FULL_AT else "%g" % mm)
+                             ).value = mm
+            lay.label(text="%d depths solved, not scaled" % len(rungs))
 
 
 class STAGE10_PT_fit(bpy.types.Panel):
@@ -615,6 +694,16 @@ class STAGE10_OT_set_swell(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class STAGE10_OT_set_draw_in(bpy.types.Operator):
+    bl_idname = "stage10.set_draw_in"
+    bl_label = "Draw-in depth"
+    value: bpy.props.FloatProperty(default=0.0)
+
+    def execute(self, context):
+        context.scene.stage10_draw_in = self.value
+        return {'FINISHED'}
+
+
 class STAGE10_OT_solo_cup(bpy.types.Operator):
     """Show one cup part on its own - or, with no part, all three.
 
@@ -658,7 +747,7 @@ class STAGE10_OT_measure(bpy.types.Operator):
 
 CLASSES = (STAGE10_PT_show, STAGE10_PT_state, STAGE10_PT_fit,
            STAGE10_PT_measure, STAGE10_PT_view,
-           STAGE10_OT_set_swell, STAGE10_OT_solo_cup,
+           STAGE10_OT_set_swell, STAGE10_OT_set_draw_in, STAGE10_OT_solo_cup,
            STAGE10_OT_reset_pose, STAGE10_OT_measure)
 
 
@@ -687,6 +776,10 @@ def register():
             name=label, description=why, min=lo, max=hi,
             default=float(SEATED[k]), get=g, set=s))
 
+    S.stage10_draw_in = bpy.props.FloatProperty(
+        name="Draw-in", min=0.0, max=FULL_AT, default=0.0,
+        description="how far the vacuum draws the body into the cup, mm",
+        get=_get_draw_in, set=_set_draw_in)
     S.stage10_clear_cup = bpy.props.BoolProperty(
         name="Clear cup", get=lambda s: s.get('stage10_clear_cup', False),
         set=_set_clear_cup)
@@ -716,7 +809,8 @@ def unregister():
     for n in CUP_PARTS:
         delattr(S, "stage10_part_" + n)
     for k in list(RANGES) + ["swell"] + ["swell_" + g for g in GROUPS] + \
-            ["clear_cup", "ghost_skin", "xray", "cutaway", "cut_at"]:
+            ["clear_cup", "ghost_skin", "xray", "cutaway", "cut_at",
+             "draw_in"]:
         if hasattr(S, "stage10_" + k):
             delattr(S, "stage10_" + k)
 

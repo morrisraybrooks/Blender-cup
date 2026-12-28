@@ -93,10 +93,10 @@ def make_mesh(name, verts, faces, colors=None):
     return ob
 
 
-def add_key(ob, verts_erect):
+def add_key(ob, verts_erect, name='engorged'):
     if ob.data.shape_keys is None:
         ob.shape_key_add(name='rest', from_mix=False)
-    sk = ob.shape_key_add(name='engorged', from_mix=False)
+    sk = ob.shape_key_add(name=name, from_mix=False)
     sk.data.foreach_set('co', np.asarray(verts_erect, dtype=np.float32).ravel())
     sk.slider_min, sk.slider_max, sk.value = 0.0, 1.0, 0.0
     return sk
@@ -181,12 +181,26 @@ def main():
             off += len(v)
         return np.concatenate(vs), fs
 
-    z_rest, z_erect, rep = drape(gx, gy, rim_z, (sv, sf), (cv, cf),
-                                 merged('verts'), merged('verts_erect'))
+    # HOW FAR THE VACUUM DRAWS THE BODY IN.
+    #
+    # The setting that matters most while a cup is being designed, so
+    # it is baked as a ladder of shape keys rather than left as one
+    # all-or-nothing state. Each rung is a full re-solve of the drape
+    # at that limit - the floor still wins, so a shallow draw-in
+    # cannot uncover tissue, and the bore is untouched at every rung.
+    # The raycasting is shared, so the ladder costs almost nothing.
+    DRAW_INS = (5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, None)
+
+    z_rest, erects, rep = drape(gx, gy, rim_z, (sv, sf), (cv, cf),
+                                merged('verts'), merged('verts_erect'),
+                                draw_ins=DRAW_INS)
     skin_v, skin_f = SK.mesh_from(gx, gy, z_rest)
-    skin_e, _ = SK.mesh_from(gx, gy, z_erect)
     skin = make_mesh('Skin', apply(cup_m, skin_v), skin_f)
-    add_key(skin, apply(cup_m, skin_e))
+    for cap, z in zip(DRAW_INS, erects):
+        name = 'engorged' if cap is None else 'draw %g' % cap
+        add_key(skin, apply(cup_m, SK.mesh_from(gx, gy, z)[0]), name)
+    skin['stage10_draw_ins'] = [float(c) if c is not None else -1.0
+                                for c in DRAW_INS]
     shade_smooth(skin)
     skin.data.materials.append(mats['Body skin'])
     put(skin, 'Skin')

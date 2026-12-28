@@ -303,7 +303,7 @@ Press **N** in the 3D viewport, tab **Stage 10**. Five panels:
 | | |
 |---|---|
 | **Show** | collections, and the three cup parts one at a time |
-| **State** | engorgement — everything together, or erectile / labia / skin separately |
+| **State** | engorgement, together or by group — and the vacuum: how far the body is drawn into the cup |
 | **Fit** | the page's seated pose, live: depth, height, reach, pitch, scale, drop |
 | **Measure** | nearest approach to the cup, on demand |
 | **View** | clear cup, ghosted skin, x-ray, and a cutaway plane |
@@ -324,6 +324,35 @@ worse than none:
 
 Move the cup and the skin no longer belongs to it. The panel says so,
 in the panel, rather than letting you find out from a render.
+
+## Draw-in: how far the vacuum takes the body
+
+The setting that matters most while a cup is being designed, because it
+decides whether the cup seals and how much tissue it actually takes.
+
+It is **not** a scaled version of the full state. Eight depths — 5, 10,
+15, 20, 25, 30, 40 mm and unrestricted — are each a full re-solve of
+the drape at that limit, baked as shape keys; the slider blends the two
+rungs a value falls between, which is a straight line between two
+correct answers rather than a guess stretched from one. The raycasting
+against the cup and the tissue does not depend on the limit, so the
+whole ladder costs almost nothing to build.
+
+Two guarantees hold at every rung, and are checked at every rung:
+
+- **The floor always wins.** A shallow draw-in cannot uncover tissue —
+  `check_skin.py` reports 0 deep vertices outside the sheet at all
+  eight settings. You can see it in the numbers: between 5 and 25 mm
+  the mean rise climbs 3.1 → 11.6 mm while the *maximum* stays pinned
+  at 25.5, because there the labia are holding the sheet up, not the
+  vacuum.
+- **The bore is untouched.** The sheet follows the tissue up the
+  cylinder and is never drawn past it, at any setting. Pulling the
+  clitoris up the bore under that much vacuum would hurt.
+
+`check_panel.py` confirms each rung lands exactly on its own solved
+shape (worst 3.8e-06 mm), that the slider is monotonic, and that a
+value between two rungs stays between their two solutions.
 
 **Measure re-registers, and has to.** The page centres the complex on
 the bore from where the glans currently is, so its own fit check

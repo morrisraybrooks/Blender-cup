@@ -198,7 +198,8 @@ def _merge(a, b):
             + [tuple(int(i) + off for i in f) for f in bf])
 
 
-def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect):
+def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect,
+          draw_ins=(None,)):
     """Both states of the sheet, on the same grid.
 
     shell / cylinder / tissue_* are (verts, faces) in the CUP's frame.
@@ -295,16 +296,6 @@ def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect):
     z_rest = np.maximum(base_rest, floor_rest)
     z_rest = np.minimum(z_rest, np.maximum(ceil, floor_rest))
 
-    # Filled to the ceiling everywhere the cup is hollow, except the
-    # cylinder and anywhere past the cup, which keep the resting rule:
-    # follow the tissue.
-    base_erect = np.where(flat | free, rim_z, ceil)
-    z_erect = np.maximum(base_erect, floor_erect)
-    z_erect = np.minimum(z_erect, np.maximum(ceil, floor_erect))
-
-    # Only the flat body outside the cup is held still. Freezing the
-    # filled cells as well left the sheet's edge a one-cell cliff with
-    # a picket-fence of vertical quads along it.
     # THE EDGE WHERE THE SHEET LEAVES THE RIM.
     #
     # Filled cells sit at the cavity ceiling and pinned cells sit on the
@@ -314,16 +305,11 @@ def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect):
     # either side of the transition, under the same floor constraint,
     # so the climb is spread over about 9 mm instead of 1.5.
     edge = _dilate(_distance_cells(flat) <= EDGE_BAND) & ~flat
-    z_rest = _smooth_grid(z_rest, ~edge, EDGE_PASSES,
-                          np.maximum(rim_z, floor_rest),
-                          np.full_like(ceil, rim_z + 1e4))
-    z_erect = _smooth_grid(z_erect, ~edge, EDGE_PASSES,
-                           np.maximum(rim_z, floor_erect),
-                           np.full_like(ceil, rim_z + 1e4))
+    big = rim_z + 1e4
 
-    # The silhouette where the sheet comes off bare tissue, outside the
-    # cup. Clamped from below by the tissue itself.
     def skirt(z, floor):
+        """The silhouette where the sheet comes off bare tissue,
+        outside the cup. Clamped from below by the tissue itself."""
         raised = z > rim_z + 0.1
         band = (_distance_cells(raised) <= SKIRT_BAND) | \
                (_distance_cells(~raised) <= SKIRT_BAND)
@@ -332,23 +318,53 @@ def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect):
                             np.maximum(rim_z, floor),
                             np.full_like(ceil, rim_z + 1e4)), band
 
-    z_rest, skirt_cells = skirt(z_rest, floor_rest)
-    z_erect, _ = skirt(z_erect, floor_erect)
+    def finish(z, floor):
+        """Edge, skirt, the body falling away, then a general pass.
+        Only the flat body outside the cup is held still: freezing the
+        filled cells as well left the sheet's edge a one-cell cliff
+        with a picket-fence of vertical quads along it."""
+        z = _smooth_grid(z, ~edge, EDGE_PASSES,
+                         np.maximum(rim_z, floor),
+                         np.full_like(ceil, rim_z + 1e4))
+        z, band = skirt(z, floor)
+        free_body = no_cup & (floor <= rim_z + 1e-6)
+        z = z.copy()
+        z[free_body] = z[free_body] - drop[free_body]
+        z = _smooth_grid(z, flat, SMOOTH_PASSES,
+                         np.maximum(rim_z, floor), np.full_like(ceil, big))
+        return z, band
 
-    # The body falling away past the cup. Applied last and only where
-    # there is no cup and no tissue, so it cannot uncover anything.
+    # The body falling away past the cup. Applied inside finish(), and
+    # only where there is no cup and no tissue, so it cannot uncover
+    # anything.
     fall = _distance_cells(~no_cup)
     drop = MONS_DROP * 0.5 * (1.0 - np.cos(np.pi * np.clip(
         fall * (grid_x[1] - grid_x[0]) / MONS_RUN, 0.0, 1.0)))
-    for z, fl in ((z_rest, floor_rest), (z_erect, floor_erect)):
-        free_body = no_cup & (fl <= rim_z + 1e-6)
-        z[free_body] = z[free_body] - drop[free_body]
 
-    big = rim_z + 1e4
-    z_rest = _smooth_grid(z_rest, flat, SMOOTH_PASSES,
-                          np.maximum(rim_z, floor_rest), np.full_like(ceil, big))
-    z_erect = _smooth_grid(z_erect, flat, SMOOTH_PASSES,
-                           np.maximum(rim_z, floor_erect), np.full_like(ceil, big))
+    z_rest, skirt_cells = finish(z_rest, floor_rest)
+
+    def solve_erect(cap):
+        """The sheet under vacuum, drawn in no further than `cap` mm
+        above the rim plane. None means as far as the cup allows.
+
+        This is the one knob worth having while a cup is being
+        designed, and it is a real re-solve rather than a scaled
+        version of the full one: the floor still wins everywhere, so
+        a shallow draw-in cannot be made to uncover tissue, and the
+        bore is untouched at every setting - the sheet follows the
+        tissue up the cylinder and is never pulled past it.
+        """
+        lid = ceil if cap is None else np.minimum(ceil, rim_z + cap)
+        base = np.where(flat | free, rim_z, lid)
+        z = np.maximum(base, floor_erect)
+        z = np.minimum(z, np.maximum(ceil, floor_erect))
+        return finish(z, floor_erect)[0]
+
+    # Everything above this line is raycasting against the cup and the
+    # tissue, and none of it depends on the draw-in, so the extra
+    # levels are nearly free.
+    erects = [solve_erect(c) for c in draw_ins]
+    z_erect = erects[-1]
 
     report = {
         'cells': nx * ny,
@@ -381,4 +397,7 @@ def drape(grid_x, grid_y, rim_z, shell, cylinder, tissue_rest, tissue_erect):
         'cyl_tissue_rise': float((floor_erect - floor_rest)[in_cyl].max()
                                  if in_cyl.any() else 0.0),
     }
-    return z_rest, z_erect, report
+    report['draw_ins'] = [('full' if c is None else '%g mm' % c)
+                          for c in draw_ins]
+    report['draw_in_rise'] = [float(np.max(z) - rim_z) for z in erects]
+    return z_rest, erects, report
