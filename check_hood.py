@@ -13,6 +13,7 @@ prepuces carry different noise seeds.
 None of that is judged by eye here.
 """
 
+import json
 import os
 import sys
 
@@ -25,6 +26,7 @@ sys.path.insert(0, HERE)
 
 from anatomy import RETRACTIONS, ENGORGEMENTS, key_name      # noqa: E402
 from state import set_state, corner_weights                 # noqa: E402
+from place import cup_matrix, complex_matrix                # noqa: E402
 
 fails = []
 
@@ -176,6 +178,55 @@ check(float(np.abs(off).max()) < 1e-3,
 print('r=0.6 at full engorgement lies between its rungs within %.1e mm'
       % float(np.abs(off).max()))
 set_state(0.0, 0.0)
+
+# ---- the glans is shaped like a glans ----
+#
+# The page's glans is a 4.0 x 4.0 x 4.8 ellipsoid: longer than it is
+# wide, which is a bullet. The real one is the opposite - broader than
+# long, blunt, slightly flattened front to back.
+set_state(0.0, 0.0)
+g = bpy.data.objects['Glans']
+co = np.array([list(v.co) for v in g.data.vertices])
+M = np.array(g.matrix_world)[:3, :3]
+# Measure in the glans's OWN frame, not the world's: the complex is
+# rotated into the cup, so world extents mix the axes.
+loc = co @ np.linalg.inv(M).T if abs(np.linalg.det(M)) > 1e-9 else co
+w, h, L = (loc.max(axis=0) - loc.min(axis=0))
+print('glans in its own frame: %.2f wide, %.2f front-to-back, %.2f long'
+      % (w, h, L))
+check(w > L, 'the glans is longer (%.2f) than it is wide (%.2f): a bullet'
+      % (L, w))
+check(h < w, 'the glans is not flattened front to back: %.2f vs %.2f'
+      % (h, w))
+
+# Reshaping the glans must NOT re-register the complex. place.py reads
+# centre, pivot and pivotErect - never the semi-axes - so this holds by
+# construction, and it is asserted because an accidental edit to
+# centre would move all ten parts at once and look like a modelling
+# choice.
+cup_m = np.array(cup_matrix()).tolist()
+cx_m = np.array(complex_matrix(cup_matrix())).tolist()
+ref = os.path.join(HERE, 'registration.json')
+if os.path.exists(ref):
+    z = json.load(open(ref))
+    dc = float(np.abs(np.array(cup_m) - np.array(z['cup'])).max())
+    dx = float(np.abs(np.array(cx_m) - np.array(z['complex'])).max())
+    print('registration unchanged: cup %.2e mm, complex %.2e mm' % (dc, dx))
+    check(dc < 1e-9, 'the cup matrix moved by %.3e mm' % dc)
+    check(dx < 1e-9, 'the complex re-registered by %.3e mm' % dx)
+else:
+    # Tracked in git, NOT in the git-ignored scratch workspace: a
+    # baseline that git clean can delete is a baseline that silently
+    # re-records itself as whatever the broken build produced.
+    json.dump({'cup': cup_m, 'complex': cx_m,
+               'note': 'Registration of the complex in the cup, recorded '
+                       'before the glans was reshaped. place.py reads '
+                       'centre, pivot and pivotErect - never the '
+                       'semi-axes - so reshaping must not move these. '
+                       'If a change moves them, it has moved all ten '
+                       'parts at once.'},
+              open(ref, 'w'), indent=1)
+    print('registration baseline recorded in registration.json')
 
 print()
 if fails:

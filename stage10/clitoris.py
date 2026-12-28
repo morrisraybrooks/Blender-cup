@@ -16,6 +16,8 @@ pivot sits, not by a resweep.
 
 import numpy as np
 
+from anatomy import (GLANS_SEMI, GLANS_SWELL, GLANS_NECK,
+                     GLANS_NECK_IN)
 from jsmath import CatmullRom, sphere_grid, sphere_faces, lerp
 from geom import tube_geo
 from detail import (mulberry, vessels, cord_tint, groove, teardrop)
@@ -73,8 +75,23 @@ def _glans(rest_deg, stand_deg):
     d, _, _ = vas(t, a)
     v = v + n * (lob(t, a) + d)[:, None]
 
-    semi = np.array(gd['semi'])
-    swell = np.array(gd['swell'])
+    # A neck at the proximal end, before the axes are applied, so it
+    # scales with the glans instead of being a fixed millimetre amount.
+    # Axis 2 is the shaft axis: centre is offset along it in the JS.
+    zc = v[:, 2] / max(float(np.abs(v[:, 2]).max()), 1e-9)
+    f = np.clip((-zc - GLANS_NECK) / (1.0 - GLANS_NECK), 0.0, 1.0)
+    narrow = 1.0 - GLANS_NECK_IN * f * f
+    v = v.copy()
+    v[:, 0] *= narrow
+    v[:, 1] *= narrow
+
+    # The page's glans is a bullet: 4.0 x 4.0 x 4.8, longer than wide.
+    # anatomy.py has the proportions the reference actually shows -
+    # broader than long, flattened front to back. The relief amplitudes
+    # above are NOT touched: they are sized against the bore clearance,
+    # which has not changed.
+    semi = np.array(GLANS_SEMI)
+    swell = np.array(GLANS_SWELL)
     centre = np.array(gd['centre'], dtype=np.float64)
     centre = centre + np.array([0.0, 0.0, 8.0])     # glans.position in the JS
 

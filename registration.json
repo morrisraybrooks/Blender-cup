@@ -1,0 +1,55 @@
+{
+ "cup": [
+  [
+   1.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.9510565162951535,
+   -0.3090169943749474,
+   29.813001135133394
+  ],
+  [
+   0.0,
+   0.3090169943749474,
+   0.9510565162951535,
+   -12.811562652039292
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "complex": [
+  [
+   1.11,
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0556727330876206,
+   -0.34300886375619166,
+   90.91101292033935
+  ],
+  [
+   0.0,
+   0.34300886375619166,
+   1.0556727330876206,
+   34.641268163898864
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "note": "Registration of the complex in the cup, recorded before the glans was reshaped. place.py reads centre, pivot and pivotErect - never the semi-axes - so reshaping must not move these. If a change moves them, it has moved all ten parts at once."
+}

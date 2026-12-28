@@ -89,13 +89,34 @@ def retract_t(t, r):
 #
 # Axis order is the glans's own frame: (transverse, front-to-back,
 # along the shaft).
-GLANS_SEMI = (4.8, 3.6, 4.0)
+#
+# The transverse axis is MEASURED, not chosen. At 4.8 the engorged
+# glans came within 0.12 mm of the bore wall - nothing through it, but
+# touching, and this cup is being built. 4.35 puts the clearance back
+# at 0.99 mm, which is the shaft's figure and so the floor for the
+# whole intake; going lower buys nothing. Measured 2026-12-28:
+#
+#   semi 4.80 -> 0.12 mm clearance, 127 samples seated
+#   semi 4.35 -> 0.99 mm clearance,  65 samples seated
+#   semi 4.20 -> 0.99 mm clearance,  41 samples seated
+GLANS_SEMI = (4.35, 3.5, 3.95)
 
 # Unchanged from the page: how much it swells.
 GLANS_SWELL = (1.85, 1.85, 2.05)
 
-# The distal end is blunt, not pointed. Vertices past GLANS_TIP along
-# the shaft axis, as a fraction of the semi-axis, are drawn in toward
-# it by GLANS_TIP_IN at the very end, easing in smoothly.
-GLANS_TIP = 0.45
-GLANS_TIP_IN = 0.18
+# A neck where the glans meets the body.
+#
+# The plan called this a distal taper - "blunt, not pointed" - and that
+# was the wrong end. An ellipsoid is already rounded distally, and
+# drawing its far end in would make it MORE pointed, not less; the
+# bluntness comes from shortening the along-shaft semi-axis, which
+# GLANS_SEMI already does. What the reference actually shows is the
+# other end: a full rounded head standing slightly proud of a narrower
+# neck.
+#
+# So the draw-in is applied proximally. Vertices below -GLANS_NECK of
+# the unit sphere's shaft axis are drawn in toward it, up to
+# GLANS_NECK_IN at the very base, easing in quadratically so there is
+# no crease where it starts.
+GLANS_NECK = 0.35
+GLANS_NECK_IN = 0.22
