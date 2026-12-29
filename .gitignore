@@ -3,3 +3,7 @@ __pycache__/
 *.blend1
 stage10 (2)
 stage10 (3)
+
+# A stray save, left on disk, kept out of the public repo
+it worked.blend
+*.blend1
