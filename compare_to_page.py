@@ -51,6 +51,13 @@ if engorged:
     # no hood retraction, so the only state of this model the page can
     # be compared against is the one with the hood forward.
     set_state(1.0, 0.0)
+else:
+    # Say what the rest state IS, rather than comparing against
+    # whatever shape-key values happen to be saved in the .blend. They
+    # are zero today; save the file from the GUI with a slider up and
+    # this silently becomes a comparison of a half-engorged model
+    # against the page's resting one.
+    set_state(0.0, 0.0)
 
 # GLB node names from labelScene(), in traverse order, to our names.
 PAIRS = [('Erectile_0', 'Glans'), ('Erectile_1', 'Body'),
@@ -172,6 +179,12 @@ if missing:
     print('missing:', missing)
 
 problems = []
+# A part that is absent on either side used to be printed and nothing
+# more: it never reached `seen`, so neither gate below could see it.
+# Delete Minora_L and the script said "9 parts match the page" and
+# exited 0.
+for pair in missing:
+    problems.append('%s is missing, so nothing compared it' % (pair,))
 for name, why in sorted(DIVERGED.items()):
     d = seen.get(name)
     if d is None:

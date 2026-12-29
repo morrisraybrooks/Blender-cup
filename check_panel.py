@@ -350,6 +350,51 @@ try:
         fails.append('minora key values sum to %.4f, not 1' % tot)
     scn.stage10_hood_auto = True
 
+    # ---- the per-group sliders ----
+    #
+    # The master slider is not enough to test. The group sliders take a
+    # different path through the panel, and when the minora grew nine
+    # keys the "Labia" slider quietly stopped moving them: the majora
+    # swelled, the minora sat still, and the slider read back 1.00
+    # claiming otherwise. Nothing raised. The only way to catch that is
+    # to measure the mesh.
+    def _mesh(n):
+        dg = bpy.context.evaluated_depsgraph_get()
+        o = bpy.data.objects[n]
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        v = np.array([list(o.matrix_world @ x.co) for x in me.vertices])
+        ev.to_mesh_clear()
+        return v
+
+    scn.stage10_swell = 0.0
+    scn.stage10_hood_auto = True
+    for group, members in (('labia', ('Majora_L', 'Minora_L')),
+                           ('erectile', ('Glans', 'Body'))):
+        base = {n: _mesh(n) for n in members}
+        setattr(scn, 'stage10_swell_' + group, 1.0)
+        moved = {n: float(np.linalg.norm(_mesh(n) - base[n], axis=1).max())
+                 for n in members}
+        print('%s slider -> 1.0 moves %s'
+              % (group, {n: round(d, 2) for n, d in moved.items()}))
+        for n, d in moved.items():
+            if d < 1.0:
+                fails.append('the %s slider does not move %s (%.2f mm) '
+                             'but reads back %.2f'
+                             % (group, n, d, getattr(scn,
+                                                     'stage10_swell_' + group)))
+        setattr(scn, 'stage10_swell_' + group, 0.0)
+
+    # and the weights must still be weights afterwards
+    scn.stage10_swell_labia = 1.0
+    kbm = bpy.data.objects['Minora_L'].data.shape_keys.key_blocks
+    tot = sum(k.value for k in kbm[1:])
+    print('minora key sum after the labia slider: %.4f' % tot)
+    if abs(tot - 1.0) > 1e-6:
+        fails.append('the labia slider left the minora keys summing to %.4f'
+                     % tot)
+    scn.stage10_swell_labia = 0.0
+
     scn.stage10_swell = 1.0
     bpy.ops.stage10.measure()
     print('measure ->', scn.get('stage10_measured'))

@@ -38,8 +38,20 @@ SURFACE = ['Glans', 'Minora_L', 'Minora_R', 'Majora_L', 'Majora_R']
 TISSUE = DEEP + SURFACE
 
 
+GRID_PARTS = ('Minora_L', 'Minora_R')
+
+
 def evaluated(ob, swell):
     sk = ob.data.shape_keys
+    if ob.name in GRID_PARTS:
+        # The minora carry nine keys weighted to sum to one. Setting
+        # the one named 'engorged' here does not replace that, it ADDS
+        # to it: the sum goes to 2.0 and the labium lands 3.09 mm from
+        # where it belongs, and the coverage table then reports its
+        # rows against a labium that is not there. set_swell() has
+        # already put this part where it should be; read it, do not
+        # set it.
+        return mesh_now(ob)
     if sk and 'engorged' in sk.key_blocks:
         sk.key_blocks['engorged'].value = swell
         # Flush, or to_mesh() below returns the mesh as it was BEFORE

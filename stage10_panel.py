@@ -340,6 +340,12 @@ def _make_group_swell(key):
     def setter(self, value):
         self['stage10_swell_' + key] = value
         _swell_objects(GROUPS[key], value)
+        # _swell_objects skips the minora, because they carry nine
+        # keys rather than one. Without this the Labia slider swelled
+        # the majora, left the minora exactly where they were, and
+        # read back 1.00 - no error, just a slider that lied.
+        if any(n in HOOD_GRID for n in GROUPS[key]):
+            _apply_hood(value, _get_hood(self))
     return getter, setter
 
 
@@ -959,7 +965,7 @@ def unregister():
         delattr(S, "stage10_part_" + n)
     for k in list(RANGES) + ["swell"] + ["swell_" + g for g in GROUPS] + \
             ["clear_cup", "ghost_skin", "xray", "cutaway", "cut_at",
-             "draw_in"]:
+             "draw_in", "hood", "hood_auto"]:
         if hasattr(S, "stage10_" + k):
             delattr(S, "stage10_" + k)
 

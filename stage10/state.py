@@ -63,6 +63,29 @@ def corner_weights(engorge, retract):
     return w
 
 
+def set_part_state(name, engorge, retract=0.0):
+    """Engorge ONE part, whether or not it carries a retraction grid.
+
+    This exists because two call sites still thought "engorge this
+    part" meant "set the key named engorged", which was true of every
+    part until the minora grew nine. Both failed silently: the panel's
+    Labia slider moved the majora and left the minora still, reading
+    back 1.00; check_skin stacked a tenth displacement on top of
+    weights that already summed to one and measured coverage against a
+    labium 3 mm out of place.
+    """
+    ob = bpy.data.objects.get(name)
+    sk = ob.data.shape_keys if ob and ob.type == 'MESH' else None
+    if not sk:
+        return
+    if name in _GRID:
+        w = corner_weights(engorge, retract)
+        for kb in sk.key_blocks[1:]:
+            kb.value = w.get(kb.name, 0.0)
+    elif 'engorged' in sk.key_blocks:
+        sk.key_blocks['engorged'].value = engorge
+
+
 def set_state(engorge, retract=None):
     """Put the whole model into one state.
 
@@ -74,19 +97,8 @@ def set_state(engorge, retract=None):
     e = min(max(float(engorge), 0.0), 1.0)
     r = e if retract is None else min(max(float(retract), 0.0), 1.0)
 
-    for name in _PLAIN:
-        ob = bpy.data.objects.get(name)
-        if ob and ob.data.shape_keys:
-            for kb in ob.data.shape_keys.key_blocks[1:]:
-                kb.value = e
-
-    w = corner_weights(e, r)
-    for name in _GRID:
-        ob = bpy.data.objects.get(name)
-        if not (ob and ob.data.shape_keys):
-            continue
-        for kb in ob.data.shape_keys.key_blocks[1:]:
-            kb.value = w.get(kb.name, 0.0)
+    for name in _PLAIN + _GRID:
+        set_part_state(name, e, r)
 
     # The skin is draped, not keyed by engorgement; its own ladder is
     # driven from the draw-in, which the panel sets separately.
