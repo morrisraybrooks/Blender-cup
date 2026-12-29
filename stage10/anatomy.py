@@ -78,6 +78,40 @@ SQUEEZE_MIN = 0.06
 # glans. compare_to_page.py lists the minora for it.
 REST_TRIM = 0.30
 
+def midline_path(points, start_t, head_frac=None):
+    """Bend the head of a labium back onto the midline.
+
+    The two labia minora ARE the prepuce: it is the place they join in
+    front of the glans. In this model they are two separate sweeps,
+    and the page got the join only by accident - its path starts at
+    x = 0 exactly, so both mirrored tubes began on the centreline and
+    overlapped there.
+
+    That accident is also why the page's hood overshot the glans by
+    13.3 mm: the join sat at the far end of 13 mm of tissue nobody
+    wanted. Trim the overshoot and the join goes with it, leaving a
+    corridor straight down the middle - which is what Morris saw.
+
+    So the join is made explicit instead of inherited. The head's
+    control points are shifted toward x = 0 by however far off centre
+    the curve is at `start_t`, easing out to nothing by the end of the
+    head. The free margin lands on the midline at whatever length the
+    hood has been cut to.
+    """
+    import numpy as _np
+    from jsmath import CatmullRom as _CR
+
+    head_frac = HEAD_FRAC if head_frac is None else head_frac
+    pts = [_np.asarray(q, dtype=_np.float64).copy() for q in points]
+    off = float(_CR(pts).get_point_at(float(_np.clip(start_t, 0.0, 1.0)))[0])
+    n = len(pts)
+    for i, q in enumerate(pts):
+        t_i = i / (n - 1.0)
+        if t_i < head_frac:
+            q[0] -= off * (1.0 - t_i / head_frac)
+    return pts
+
+
 # The rungs that get baked as shape keys, and the two engorgement
 # states they are baked at.
 RETRACTIONS = (0.0, 0.25, 0.5, 0.75, 1.0)

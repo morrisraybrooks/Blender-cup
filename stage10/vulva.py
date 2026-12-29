@@ -14,7 +14,8 @@ surface over the glans used to be.
 import numpy as np
 
 from geom import tube_framed
-from anatomy import RETRACTIONS, ENGORGEMENTS, retract_t
+from anatomy import (RETRACTIONS, ENGORGEMENTS, retract_t,
+                     midline_path)
 from detail import (vnoise, rugae, follicles, creases, fold_section,
                     taper, taper_at)
 from jsmath import clamp01
@@ -93,7 +94,20 @@ def build_vulva():
             # Always mapped, including r = 0: rest is not "no
             # compression" any more, it is REST_TRIM.
             t_map = (lambda t, r=r: retract_t(t, r))
-            return tube_framed(path, 180, 64, section,
+            # And the head is bent back onto the midline, so the two
+            # labia still MEET in front of the glans at the length the
+            # hood has been trimmed to. Without this, trimming the
+            # overshoot leaves a corridor straight down the middle.
+            #
+            # The bend is computed ONCE, from the resting margin, and
+            # the same path is used for every r. Deriving it from each
+            # r seemed natural and was wrong: a different path per
+            # state re-parameterises the whole curve by arc length, so
+            # every station moves and the posterior pin - the one
+            # property this whole feature rests on - is gone. The
+            # check caught it at 98.3% of the labium moving.
+            swept = midline_path(path, float(retract_t(0.0, 0.0)))
+            return tube_framed(swept, 180, 64, section,
                                BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE, t_map)
 
         # Engorgement thickens a fold far more than it widens it.
