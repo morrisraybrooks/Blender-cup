@@ -134,6 +134,10 @@ print('%-12s %-10s %8s %12s %12s' % ('page', 'blender', 'verts', 'max mm', 'mean
 DIVERGED = {
     'Glans': ('reshaped to the anatomical reference: broader than long, '
               'flattened front to back, necked where it meets the body'),
+    'Minora_L': ('the resting prepuce is drawn back by REST_TRIM; the '
+                 'page overshot the glans by 13.3 mm'),
+    'Minora_R': ('the resting prepuce is drawn back by REST_TRIM; the '
+                 'page overshot the glans by 13.3 mm'),
 }
 # The port's own floor, not an aspiration. The bulbs land at 5.021e-05
 # mm in the engorged state and always have: mathutils is single

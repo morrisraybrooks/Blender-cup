@@ -17,7 +17,8 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 'stage10'))
 
-from anatomy import retract_t, HEAD_FRAC, R_MAX, RETRACTIONS   # noqa: E402
+from anatomy import (retract_t, HEAD_FRAC, R_MAX, RETRACTIONS,  # noqa: E402
+                     REST_TRIM)
 
 fails = []
 
@@ -29,9 +30,20 @@ def check(cond, msg):
 
 t = np.linspace(0.0, 1.0, 181)
 
-check(np.allclose(retract_t(t, 0.0), t), 'r=0 is not the identity')
+# r = 0 is REST, and rest is already drawn back a little - the page's
+# resting prepuce overshot the glans by 13.3 mm. So r = 0 is NOT the
+# identity, and the thing worth asserting is that it is still a
+# compression of the head and still leaves the posterior alone.
+rest = retract_t(t, 0.0)
+check(not np.allclose(rest, t),
+      'r=0 is the identity, so REST_TRIM is not being applied')
+check(np.all(rest[t < HEAD_FRAC] > t[t < HEAD_FRAC] - 1e-12),
+      'rest moved part of the head the wrong way')
 
 post = t >= HEAD_FRAC
+check(np.allclose(rest[post], t[post], atol=1e-9),
+      'rest moved the posterior labium by %.2e'
+      % float(np.abs(rest[post] - t[post]).max()))
 for r in RETRACTIONS[1:]:
     out = retract_t(t, r)
     check(np.allclose(out[post], t[post], atol=1e-9),

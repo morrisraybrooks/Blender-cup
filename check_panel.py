@@ -195,7 +195,13 @@ try:
         rises.append(float(_np.abs(sheet_now() - basis)[:, 2].max()))
     print('rise by draw-in 0/5/12.5/20/30/full:',
           ' '.join('%.1f' % r for r in rises))
-    if any(b < a - 1e-6 for a, b in zip(rises, rises[1:])):
+    # The tolerance is 1e-3 mm, not 1e-6. Several rungs plateau at the
+    # same height - the sheet is already against the cup and deeper
+    # vacuum cannot take it further - and inside a plateau the
+    # ordering is decided by float noise: 22.490406 then 22.490402
+    # then 22.490406 is one number three times, not a sheet that went
+    # backwards by four nanometres. A 1e-6 gate called that a failure.
+    if any(b < a - 1e-3 for a, b in zip(rises, rises[1:])):
         fails.append('draw-in is not monotonic: %s' % rises)
 
     scn.stage10_draw_in = 12.5

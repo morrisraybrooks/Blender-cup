@@ -53,6 +53,31 @@ R_MAX = 1.00
 # future tuning of R_MAX can reintroduce the degeneracy.
 SQUEEZE_MIN = 0.06
 
+# How far back the hood already sits when nothing is pulling on it.
+#
+# The page's resting prepuce overshoots the glans by 13.3 mm - more
+# than the glans is long - so at rest it read as a hood sticking out
+# rather than a hood covering. Morris said so on sight, and the
+# measurement agreed.
+#
+# This is a baseline compression folded into r = 0, not a change to
+# the path: the slider still runs 0 to 1, and 1 is still the same full
+# retraction. Measured at rest, overhang past the glans tip against
+# the fraction of the glans still covered:
+#
+#   r 0.00 -> +13.3 mm, 23.6% covered   (the page)
+#   r 0.25 ->  +4.7 mm, 21.4% covered
+#   r 0.30 ->  +2.8 mm, 20.4% covered   <- chosen
+#   r 0.35 ->  +0.9 mm, 19.3% covered
+#   r 0.40 ->  -1.0 mm, 18.2% covered   (glans no longer under it)
+#
+# Taking 10.5 mm off the overshoot costs 3 points of coverage: the
+# hood still covers the glans, it just stops overshooting it.
+#
+# This is the second deliberate divergence from the page, after the
+# glans. compare_to_page.py lists the minora for it.
+REST_TRIM = 0.30
+
 # The rungs that get baked as shape keys, and the two engorgement
 # states they are baked at.
 RETRACTIONS = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -90,6 +115,10 @@ def retract_t(t, r):
     """
     t = np.asarray(t, dtype=np.float64)
     r = float(np.clip(r, 0.0, 1.0))
+    # r = 0 is the hood at REST, which is already drawn back a little:
+    # see REST_TRIM. The slider still reads 0 to 1 and 1 is still the
+    # same full retraction; only where 0 sits has moved.
+    r = REST_TRIM + r * (1.0 - REST_TRIM)
     squeeze = max(1.0 - r * R_MAX, SQUEEZE_MIN)
     head = HEAD_FRAC - (HEAD_FRAC - t) * squeeze
     return np.where(t < HEAD_FRAC, head, t)

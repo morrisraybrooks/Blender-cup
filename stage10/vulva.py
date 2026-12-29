@@ -90,7 +90,9 @@ def build_vulva():
             # compresses it back toward the junction and leaves the
             # rest of the labium exactly where it was - see
             # anatomy.retract_t.
-            t_map = None if r == 0.0 else (lambda t, r=r: retract_t(t, r))
+            # Always mapped, including r = 0: rest is not "no
+            # compression" any more, it is REST_TRIM.
+            t_map = (lambda t, r=r: retract_t(t, r))
             return tube_framed(path, 180, 64, section,
                                BORE_AXIS_PT, BORE_AXIS_DIR, IN_BORE, t_map)
 

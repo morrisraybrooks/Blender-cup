@@ -294,8 +294,41 @@ print('glans covered by the hood: %.1f%% at rest, %.1f%% engorged with the'
 # are the page's own geometry to 5e-05 mm, so this figure is whatever
 # the page always had; retraction did not reduce it. The gate is only
 # that the hood is meaningfully there to retract.
-check(cov_rest > 0.20,
+check(cov_rest > 0.15,
       'the hood barely covers the glans at rest: %.1f%%' % (100 * cov_rest))
+
+# How far the hood OVERSHOOTS the glans at rest.
+#
+# This is the number Morris spotted by eye: the page's resting prepuce
+# ran 13.3 mm past the glans tip, more than the glans is long, so it
+# read as a hood sticking out rather than a hood covering. A resting
+# prepuce covers the glans and stops just past it.
+set_state(0.0, 0.0)
+cup_i = np.linalg.inv(np.array(cup_matrix()))
+
+
+def _local(name):
+    dg = bpy.context.evaluated_depsgraph_get()
+    ob = bpy.data.objects[name]
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    v = np.array([list(ob.matrix_world @ x.co) for x in me.vertices])
+    ev.to_mesh_clear()
+    return v @ cup_i[:3, :3].T + cup_i[:3, 3]
+
+
+gtop = _local('Glans')[:, 2].max()
+over = {n: float(_local(n)[:, 2].max() - gtop)
+        for n in ('Minora_L', 'Minora_R')}
+print('hood overshoot past the glans at rest: %s mm'
+      % {n: round(v, 1) for n, v in over.items()})
+for n, v in over.items():
+    check(v > 0.0,
+          '%s does not reach the glans at rest (%.1f mm): it is not a '
+          'hood any more' % (n, v))
+    check(v < 6.0,
+          '%s overshoots the glans by %.1f mm at rest; the glans is only '
+          '8.6 mm long' % (n, v))
 
 # It must LET GO. Not "reach zero": coverage bottoms out near 1% at
 # every R_MAX tried, because those vertices face the posterior labium,
