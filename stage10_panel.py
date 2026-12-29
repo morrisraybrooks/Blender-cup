@@ -209,8 +209,94 @@ def _set_pose(name):
 
 # -------------------------------------------------------------- state
 
+# ----------------------------------------------------------- the hood
+
+# Deliberately a second copy of stage10/state.py. The panel is embedded
+# in the .blend as a text datablock and has to run with nothing else
+# importable, which is why it carries its own placement maths too.
+# check_panel.py compares this against the original over 200 random
+# states, so the duplication costs a check rather than a surprise.
+HOOD_RUNGS = (0.0, 0.25, 0.5, 0.75, 1.0)
+HOOD_GRID = ('Minora_L', 'Minora_R')
+
+
+def _hood_key(engorge, retract):
+    if engorge == 0.0 and retract == 0.0:
+        return None
+    if retract == 0.0:
+        return 'engorged'
+    stem = 'hood %g' % retract
+    return ('engorged ' + stem) if engorge else stem
+
+
+def _corner_weights(engorge, retract):
+    """Bilinear weights over engorgement x retraction.
+
+    The weights sum to one. That is the invariant worth stating: nine
+    additive shape keys all at full value put the labium 40 mm from
+    where it belongs, and nothing in Blender complains.
+    """
+    e = min(max(float(engorge), 0.0), 1.0)
+    r = min(max(float(retract), 0.0), 1.0)
+    hi = 0
+    while hi < len(HOOD_RUNGS) - 1 and HOOD_RUNGS[hi] < r:
+        hi += 1
+    lo = max(hi - 1, 0)
+    r_lo, r_hi = HOOD_RUNGS[lo], HOOD_RUNGS[hi]
+    f = 0.0 if r_hi == r_lo else (r - r_lo) / (r_hi - r_lo)
+    w = {}
+    for e_w, e_v in ((1.0 - e, 0.0), (e, 1.0)):
+        for r_w, r_v in ((1.0 - f, r_lo), (f, r_hi)):
+            k = _hood_key(e_v, r_v)
+            v = e_w * r_w
+            if v > 0.0 or k in w:
+                w[k] = w.get(k, 0.0) + v
+    w = {k: v for k, v in w.items() if v > 1e-12 or k is None}
+    if None not in w:
+        rest = 1.0 - sum(w.values())
+        if rest > 1e-12:
+            w[None] = rest
+    return w
+
+
+def _apply_hood(engorge, retract):
+    w = _corner_weights(engorge, retract)
+    for n in HOOD_GRID:
+        ob = bpy.data.objects.get(n)
+        sk = ob.data.shape_keys if ob and ob.type == 'MESH' else None
+        if not sk:
+            continue
+        for kb in sk.key_blocks[1:]:
+            kb.value = w.get(kb.name, 0.0)
+
+
+def _get_hood(self):
+    return float(self.get('stage10_hood', 0.0))
+
+
+def _set_hood(self, value):
+    v = min(max(float(value), 0.0), 1.0)
+    self['stage10_hood'] = v
+    _apply_hood(_get_swell(self), v)
+
+
+def _get_hood_auto(self):
+    return bool(self.get('stage10_hood_auto', True))
+
+
+def _set_hood_auto(self, value):
+    self['stage10_hood_auto'] = bool(value)
+    if value:
+        _set_hood(self, _get_swell(self))
+
+
 def _swell_objects(names, value):
     for n in names:
+        # The minora carry nine keys, not one. Setting 'engorged' on
+        # them directly would leave the hood forward and the other
+        # eight at zero, so they go through the weighting instead.
+        if n in HOOD_GRID:
+            continue
         ob = bpy.data.objects.get(n)
         sk = ob.data.shape_keys if ob and ob.type == 'MESH' else None
         if sk and 'engorged' in sk.key_blocks:
@@ -239,6 +325,12 @@ def _set_swell(self, value):
     # The body is drawn in by the same vacuum, so the master takes the
     # skin with it. The draw-in slider overrides it afterwards.
     _set_draw_in(self, FULL_AT * float(value))
+    # And the hood, unless it is being held by hand. The cylinder's
+    # vacuum is what retracts it, and that is the same vacuum.
+    if _get_hood_auto(self):
+        _set_hood(self, float(value))
+    else:
+        _apply_hood(float(value), _get_hood(self))
 
 
 def _make_group_swell(key):
@@ -623,6 +715,33 @@ class STAGE10_PT_state(bpy.types.Panel):
             lay.label(text="%d depths solved, not scaled" % len(rungs))
 
 
+class STAGE10_PT_hood(bpy.types.Panel):
+    bl_label = "Hood"
+    bl_idname = "STAGE10_PT_hood"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Stage 10"
+
+    def draw(self, context):
+        lay, scn = self.layout, context.scene
+        lay.prop(scn, "stage10_hood_auto", text="Follow the vacuum")
+        col = lay.column()
+        col.enabled = not scn.stage10_hood_auto
+        col.prop(scn, "stage10_hood", text="Retracted", slider=True)
+        row = col.row(align=True)
+        row.operator("stage10.set_hood", text="Covered").value = 0.0
+        row.operator("stage10.set_hood", text="Starting").value = 0.4
+        row.operator("stage10.set_hood", text="Clear").value = 1.0
+        lay.separator()
+        if scn.stage10_hood_auto:
+            lay.label(text="Retracting with the cylinder")
+        else:
+            lay.label(text="Held by hand", icon='ERROR')
+            lay.label(text="can reach states the body cannot")
+        lay.label(text="%d retractions solved, not scaled"
+                       % (len(HOOD_RUNGS) - 1))
+
+
 class STAGE10_PT_fit(bpy.types.Panel):
     bl_label = "Fit"
     bl_idname = "STAGE10_PT_fit"
@@ -694,6 +813,20 @@ class STAGE10_OT_set_swell(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class STAGE10_OT_set_hood(bpy.types.Operator):
+    bl_idname = "stage10.set_hood"
+    bl_label = "Hood retraction"
+    value: bpy.props.FloatProperty(default=0.0)
+
+    def execute(self, context):
+        # A named state is a decision, so it takes the hood off follow
+        # mode. Otherwise the next touch of the engorgement slider
+        # would quietly undo the button that was just pressed.
+        context.scene.stage10_hood_auto = False
+        context.scene.stage10_hood = self.value
+        return {'FINISHED'}
+
+
 class STAGE10_OT_set_draw_in(bpy.types.Operator):
     bl_idname = "stage10.set_draw_in"
     bl_label = "Draw-in depth"
@@ -745,9 +878,10 @@ class STAGE10_OT_measure(bpy.types.Operator):
         return {'FINISHED'}
 
 
-CLASSES = (STAGE10_PT_show, STAGE10_PT_state, STAGE10_PT_fit,
+CLASSES = (STAGE10_PT_show, STAGE10_PT_state, STAGE10_PT_hood, STAGE10_PT_fit,
            STAGE10_PT_measure, STAGE10_PT_view,
-           STAGE10_OT_set_swell, STAGE10_OT_set_draw_in, STAGE10_OT_solo_cup,
+           STAGE10_OT_set_swell, STAGE10_OT_set_draw_in, STAGE10_OT_set_hood,
+           STAGE10_OT_solo_cup,
            STAGE10_OT_reset_pose, STAGE10_OT_measure)
 
 
@@ -765,6 +899,21 @@ def register():
     S.stage10_swell = bpy.props.FloatProperty(
         name="Engorged", min=0.0, max=1.0, default=0.0,
         get=_get_swell, set=_set_swell)
+    S.stage10_hood = bpy.props.FloatProperty(
+        name="Hood", min=0.0, max=1.0, default=0.0,
+        description=("How far the prepuce is drawn back off the glans. "
+                     "0 is at rest, covered. 1 is fully retracted. "
+                     "With Follow off you can hold the hood forward on a "
+                     "fully engorged glans - the body does not reach that "
+                     "state, and the glans will cross the hood there"),
+        get=_get_hood, set=_set_hood)
+    S.stage10_hood_auto = bpy.props.BoolProperty(
+        name="Follow the vacuum", default=True,
+        description=("Retract the hood as the clitoris engorges and the "
+                     "cylinder pulls, which is what the body does. Turn "
+                     "it off to place the hood by hand"),
+        get=_get_hood_auto, set=_set_hood_auto)
+
     for key in GROUPS:
         g, s = _make_group_swell(key)
         setattr(S, "stage10_swell_" + key, bpy.props.FloatProperty(

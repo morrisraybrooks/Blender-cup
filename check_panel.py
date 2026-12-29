@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(HERE, 'stage10'))
 sys.path.insert(0, HERE)
 
 import place                                             # noqa: E402
+from state import corner_weights as ref_weights          # noqa: E402
 
 txt = bpy.data.texts.get('stage10_panel.py')
 if txt is None:
@@ -133,14 +134,31 @@ try:
     if back > 1e-6:
         fails.append('reset did not put the cup back')
 
+    # The master slider at 1 must put every single-key part at 1 - but
+    # NOT the minora, which carry nine keys weighted to sum to one.
+    # This check used to assert 'engorged' == 1.0 everywhere, which was
+    # the same thing until the hood started retracting. With the hood
+    # following the vacuum, a fully engorged minora sits on
+    # 'engorged hood 1' at 1.0 and has 'engorged' at 0 - correct, and
+    # the old assertion called it a failure.
+    scn.stage10_hood_auto = True
     scn.stage10_swell = 1.0
+    GRID = ('Minora_L', 'Minora_R')
     vals = {round(ob.data.shape_keys.key_blocks['engorged'].value, 3)
             for ob in bpy.data.objects
             if ob.type == 'MESH' and ob.data.shape_keys
+            and ob.name not in GRID
             and 'engorged' in ob.data.shape_keys.key_blocks}
-    print('engorged 1.0 ->', vals, 'scene swell', scn.get('swell'))
+    sums = {n: round(sum(k.value for k in
+                         bpy.data.objects[n].data.shape_keys.key_blocks[1:]), 4)
+            for n in GRID}
+    print('engorged 1.0 ->', vals, '| minora key sums', sums,
+          '| scene swell', scn.get('swell'))
     if vals != {1.0} or abs(scn.get('swell', 0) - 1.0) > 1e-9:
         fails.append('master swell did not set everything')
+    if set(sums.values()) != {1.0}:
+        fails.append('minora weights do not sum to 1 under the master: %s'
+                     % sums)
 
     # The draw-in ladder: every rung must land exactly on its own
     # solved shape, and between rungs it must sit between them. A
@@ -270,6 +288,67 @@ try:
           % (gm, bpy.data.objects['Skin'].data.materials[0].name))
     if gm != 'Skin (ghost)':
         fails.append('ghost skin did not swap')
+
+    # ---- the hood ----
+    #
+    # The panel keeps its own copy of the weighting, because it has to
+    # be self-contained. A second copy is a second thing to get wrong,
+    # so it is checked against stage10/state.py over random states
+    # rather than trusted to stay in step by inspection.
+    import stage10_panel as pan
+    worst = 0.0
+    random.seed(17)
+    for _ in range(200):
+        e = random.random()
+        r = random.random()
+        a = pan._corner_weights(e, r)
+        b = ref_weights(e, r)
+        keys = set(a) | set(b)
+        for k in keys:
+            worst = max(worst, abs(a.get(k, 0.0) - b.get(k, 0.0)))
+    print('panel weights vs state.py over 200 states: worst %.2e' % worst)
+    if worst > 1e-9:
+        fails.append('the panel weights its own hood differently: %.3e'
+                     % worst)
+
+    # Follow mode: the hood goes where the vacuum takes it.
+    scn.stage10_hood_auto = True
+    scn.stage10_swell = 0.3
+    got = scn.stage10_hood
+    print('auto on: swell 0.3 -> hood %.3f' % got)
+    if abs(got - 0.3) > 1e-6:
+        fails.append('auto hood did not follow swell: %.3f' % got)
+
+    # Manual mode: it stays where Morris puts it. This is the state the
+    # body does not reach - hood forward on a fully engorged glans -
+    # and the slider is allowed to reach it on purpose.
+    scn.stage10_hood_auto = False
+    scn.stage10_hood = 0.0
+    scn.stage10_swell = 1.0
+    print('auto off: swell 1.0 -> hood %.3f' % scn.stage10_hood)
+    if abs(scn.stage10_hood) > 1e-6:
+        fails.append('manual hood was overwritten by swell: %.3f'
+                     % scn.stage10_hood)
+    scn.stage10_hood_auto = True
+
+    for want in (0.0, 0.5, 1.0):
+        bpy.ops.stage10.set_hood(value=want)
+        if abs(scn.stage10_hood - want) > 1e-6:
+            fails.append('hood button %g landed on %.3f'
+                         % (want, scn.stage10_hood))
+    print('hood buttons land on 0, 0.5, 1')
+
+    # And the weights must actually be ON the mesh.
+    scn.stage10_hood_auto = False
+    scn.stage10_swell = 1.0
+    scn.stage10_hood = 1.0
+    kb = bpy.data.objects['Minora_L'].data.shape_keys.key_blocks
+    tot = sum(k.value for k in kb[1:])
+    live = sorted((k.name, round(k.value, 4)) for k in kb[1:] if k.value > 0)
+    print('minora keys at (1, 1): %s, sum %.4f' % (live, tot))
+    if abs(tot - 1.0) > 1e-6:
+        fails.append('minora key values sum to %.4f, not 1' % tot)
+    scn.stage10_hood_auto = True
 
     scn.stage10_swell = 1.0
     bpy.ops.stage10.measure()
