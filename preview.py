@@ -16,6 +16,7 @@ the complex reads through it. The point is to answer "is that the
 right thing" without opening the GUI.
 """
 
+import os
 import sys
 import math
 
@@ -27,16 +28,21 @@ args = a[a.index("--") + 1:] if "--" in a else []
 out = args[0] if args else "preview.png"
 swell = float(args[1]) if len(args) > 1 else 0.0
 view = args[2] if len(args) > 2 else "all"
+# How far the hood is drawn back. Default: wherever the vacuum takes
+# it, which is what the body does.
+retract = float(args[3]) if len(args) > 3 else None
 
 scn = bpy.context.scene
 
 scn['swell'] = swell          # the materials are driven off this
-for o in bpy.data.objects:
-    if o.type != 'MESH':
-        continue
-    sk = o.data.shape_keys
-    if sk and "engorged" in sk.key_blocks:
-        sk.key_blocks["engorged"].value = swell
+# Through set_state, not by setting 'engorged' everywhere. The minora
+# carry nine keys now; setting the one named 'engorged' would render a
+# fully swollen clitoris with its hood still forward - a state the
+# vacuum does not produce - and it would look deliberate.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                'stage10'))
+from state import set_state                                 # noqa: E402
+set_state(swell, retract)
 
 SHOW = {
     'complex': ('Erectile', 'Bulbs'),

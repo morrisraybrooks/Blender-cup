@@ -380,6 +380,82 @@ It earned its keep on the first run: the glans constants in the panel
 were invented rather than copied, and the complex was landing **64 mm**
 away.
 
+## The hood, and the glans under it
+
+The clitoral hood retracts. At rest it covers the glans; as the
+clitoris engorges and the cylinder's vacuum pulls, it draws back; at
+full vacuum the glans stands clear.
+
+![hood covered](preview-hood-covered.png)
+![hood clear](preview-hood-clear.png)
+
+The prepuce is not a separate object. It is the first third of each
+labium minus, and `vulva.py` records why: modelled separately it was
+two closed tubes in the same place, and the surface over the glans
+came out crumpled and holed. So retraction cannot slide a hood - it
+has to move the tissue that IS the hood.
+
+It does that by remapping the sweep's station parameter. The first
+third is compressed toward the junction where the prepuce becomes the
+labium proper; everything past that point is returned exactly as it
+came in. The posterior labium therefore cannot move, not because it is
+corrected afterwards but because nothing computes a new value for it.
+Measured: **0.00e+00 mm**.
+
+Retraction is its own axis, not a function of swelling. The cylinder
+can pull the hood back before there is much engorgement, which is the
+order of operations for this cup: the chamber's near-constant vacuum
+over the labia holds the cup on the body, that holds the cylinder in
+place, and the cylinder then works the clitoris. Ten states are
+solved - engorgement {0, 1} x retraction {0, 0.25, 0.5, 0.75, 1} - and
+blended with weights that sum to one.
+
+**The air pulse is not modelled.** Morris asked for it to be left out.
+
+### The sidebar
+
+The **Hood** section follows the vacuum by default. Turn Follow off to
+place the hood by hand, which can reach a state the body cannot - hood
+forward on a fully engorged glans, where the glans crosses the hood.
+That is deliberate, and the panel says so on screen rather than hiding
+it.
+
+### The glans
+
+The page's glans is a 4.0 x 4.0 x 4.8 ellipsoid: longer than it is
+wide, which is a bullet. The real one is broader than long, flattened
+front to back, and sits on a slight neck. It is now 9.74 wide, 7.93
+front to back, 8.64 long.
+
+Its transverse width is measured, not chosen. At the reference's full
+breadth the engorged glans came within **0.12 mm** of the bore wall -
+nothing through it, but touching, and this cup is being built. The
+figure now is **0.99 mm**, which is the shaft's own clearance and so
+the floor for the whole intake.
+
+Reshaping the glans does **not** re-register the complex: `place.py`
+reads the centre and the pivots, never the semi-axes. `registration.json`
+records the baseline and `check_hood.py` asserts it, because an
+accidental edit to the centre would move all ten parts at once and
+look like a modelling choice. Measured: **0.00e+00 mm**.
+
+### What the checks say
+
+| | |
+|---|---|
+| hood covering the glans, engorged | 39% forward, 27 / 7 / 2 / 1% as it retracts |
+| of that covering hood, shed by full retraction | **97.5%** |
+| glans vertices inside either labium, at rest | **0** |
+| ... anywhere on the driven walk 0 to 1, in 21 steps | **0** |
+| posterior labium displaced by retraction | **0.00e+00 mm** |
+| the two sides | 3841 vertices each, means 18.20 and 18.42 mm |
+| parts still matching the page | 9 of 10, within 1e-04 mm |
+
+Coverage never reaches zero however far the hood goes back, and it
+should not: the last ~1% of the glans faces the *posterior* labium,
+which does not move. The plan asked for zero and the measurement
+corrected it.
+
 ## Files
 
     build_stage10.py     the entry point: meshes, keys, materials, placement

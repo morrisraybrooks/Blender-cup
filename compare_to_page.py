@@ -118,7 +118,23 @@ nodes = world_matrices(js)
 
 print('state: %s' % ('ENGORGED' if engorged else 'rest'))
 print('%-12s %-10s %8s %12s %12s' % ('page', 'blender', 'verts', 'max mm', 'mean mm'))
+# Parts that NO LONGER match the page, on purpose.
+#
+# A comparison with an exception list is only honest if the list works
+# both ways: a part that diverges without being listed is a failure,
+# and a listed part that has stopped diverging means the deliberate
+# change is gone and nobody noticed.
+DIVERGED = {
+    'Glans': ('reshaped to the anatomical reference: broader than long, '
+              'flattened front to back, necked where it meets the body'),
+}
+# The port's own floor, not an aspiration. The bulbs land at 5.021e-05
+# mm in the engorged state and always have: mathutils is single
+# precision and the comparison runs through it. A tolerance set at
+# 5e-05 failed them by 2 parts in 10000 and said the port was broken.
+TOL = 1e-4
 worst = 0.0
+seen = {}
 missing = []
 for gname, bname in PAIRS:
     ob = bpy.data.objects.get(bname)
@@ -144,11 +160,37 @@ for gname, bname in PAIRS:
     tree.balance()
     d = np.array([tree.find(mathutils.Vector(q))[2] for q in pw])
     extra = len(bv) - len(pw)
-    worst = max(worst, d.max())
-    print('%-12s %-10s %8d %12.3e %12.3e  %s'
+    seen[bname] = float(d.max())
+    if bname not in DIVERGED:
+        worst = max(worst, d.max())
+    print('%-12s %-10s %8d %12.3e %12.3e  %s%s'
           % (gname, bname, len(bv), d.max(), d.mean(),
-             '%+d verts (caps, less welded seams)' % extra if extra else ''))
+             '%+d verts (caps, less welded seams)' % extra if extra else '',
+             '   DIVERGED BY DESIGN' if bname in DIVERGED else ''))
 
 if missing:
     print('missing:', missing)
-print('WORST DEVIATION FROM THE PAGE: %.3e mm' % worst)
+
+problems = []
+for name, why in sorted(DIVERGED.items()):
+    d = seen.get(name)
+    if d is None:
+        continue
+    print('  %s diverges by %.3f mm - %s' % (name, d, why))
+    if d <= TOL:
+        problems.append('%s is listed as diverged by design but matches the '
+                        'page to %.3e mm: the change is gone' % (name, d))
+for name, d in sorted(seen.items()):
+    if name not in DIVERGED and d > TOL:
+        problems.append('%s diverges by %.3e mm and is NOT on the list'
+                        % (name, d))
+
+print('WORST DEVIATION FROM THE PAGE, parts that should match: %.3e mm'
+      % worst)
+if problems:
+    print()
+    for pr in problems:
+        print('FAIL:', pr)
+    sys.exit(1)
+print('%d parts match the page within %.0e mm; %d diverge by design'
+      % (len(seen) - len(DIVERGED), TOL, len(DIVERGED)))

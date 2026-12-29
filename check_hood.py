@@ -19,6 +19,8 @@ import sys
 
 import numpy as np
 import bpy
+import mathutils
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'stage10'))
@@ -227,6 +229,172 @@ else:
                        'parts at once.'},
               open(ref, 'w'), indent=1)
     print('registration baseline recorded in registration.json')
+
+# ---- does the hood cover the glans, and does it let go? ----
+#
+# Coverage is measured, not looked at: a ray from each glans vertex
+# along its own normal, against the two minora together. "The hood" is
+# the union of Minora_L and Minora_R - the prepuce is the first third
+# of each, not a separate object.
+def mesh_world(name):
+    dg = bpy.context.evaluated_depsgraph_get()
+    ob = bpy.data.objects[name]
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    M = ob.matrix_world
+    vs = [M @ v.co for v in me.vertices]
+    fs = [tuple(p.vertices) for p in me.polygons]
+    ev.to_mesh_clear()
+    return vs, fs
+
+
+def hood_bvh():
+    vs, fs = [], []
+    for n in ('Minora_L', 'Minora_R'):
+        v, f = mesh_world(n)
+        off = len(vs)
+        vs += v
+        fs += [tuple(i + off for i in p) for p in f]
+    return BVHTree.FromPolygons(vs, fs, all_triangles=False, epsilon=0.0)
+
+
+def coverage(engorge, retract):
+    """Fraction of the glans with hood over it, and the nearest gap."""
+    set_state(engorge, retract)
+    bvh = hood_bvh()
+    dg = bpy.context.evaluated_depsgraph_get()
+    g = bpy.data.objects['Glans']
+    ev = g.evaluated_get(dg)
+    me = ev.to_mesh()
+    M = g.matrix_world
+    N = M.to_3x3().inverted_safe().transposed()
+    hit = 0
+    n = 0
+    gap = 1e9
+    for v in me.vertices:
+        p = M @ v.co
+        d = (N @ v.normal).normalized()
+        loc, _nor, _i, dist = bvh.ray_cast(p + d * 0.01, d, 30.0)
+        n += 1
+        if loc is not None:
+            hit += 1
+            gap = min(gap, dist + 0.01)
+    ev.to_mesh_clear()
+    return (float(hit) / max(n, 1), gap if gap < 1e8 else float('nan'))
+
+
+cov_rest, gap_rest = coverage(0.0, 0.0)
+cov_fwd, _ = coverage(1.0, 0.0)
+cov_full, gap_full = coverage(1.0, 1.0)
+print('glans covered by the hood: %.1f%% at rest, %.1f%% engorged with the'
+      ' hood forward, %.1f%% fully retracted'
+      % (100 * cov_rest, 100 * cov_fwd, 100 * cov_full))
+
+# Coverage at rest is INHERITED, not chosen here. At r = 0 the minora
+# are the page's own geometry to 5e-05 mm, so this figure is whatever
+# the page always had; retraction did not reduce it. The gate is only
+# that the hood is meaningfully there to retract.
+check(cov_rest > 0.20,
+      'the hood barely covers the glans at rest: %.1f%%' % (100 * cov_rest))
+
+# It must LET GO. Not "reach zero": coverage bottoms out near 1% at
+# every R_MAX tried, because those vertices face the posterior labium,
+# which does not move and should not. Demanding zero would have been
+# demanding that the labia minora cease to be beside the clitoris. So
+# the test is that retraction removes nearly all of what it can.
+shed = 1.0 - cov_full / max(cov_fwd, 1e-9)
+print('retraction sheds %.1f%% of the hood over the glans' % (100 * shed))
+check(cov_full < 0.02,
+      'the hood still covers %.1f%% of the glans at full retraction'
+      % (100 * cov_full))
+check(shed > 0.90,
+      'retraction only sheds %.1f%% of the covering hood' % (100 * shed))
+
+# Monotonic: each rung must uncover at least as much as the last.
+seq = [coverage(1.0, r)[0] for r in RETRACTIONS]
+print('coverage by retraction: %s'
+      % ' '.join('%.0f%%' % (100 * c) for c in seq))
+check(all(b <= a + 1e-9 for a, b in zip(seq, seq[1:])),
+      'retraction does not uncover monotonically: %s' % seq)
+
+# ---- and no interpenetration where the body actually sits ----
+#
+# At r = 0 with the glans at rest the hood must lie OVER the glans, not
+# through it. Checked per side: the two prepuces carry different noise
+# seeds, so a gap that is positive on the left can be negative on the
+# right, and the union would hide it (Review Focus 5).
+DIRS = [mathutils.Vector(d) for d in
+        ((1.0, 0.13, 0.07), (0.11, 1.0, 0.09), (0.05, 0.08, 1.0))]
+for _d in DIRS:
+    _d.normalize()
+
+
+def _pierces(bvh, p, d, limit=1e5):
+    """How many times a ray from p crosses the surface."""
+    n = 0
+    t = 0.0
+    while t < limit:
+        hit = bvh.ray_cast(p + d * (t + 1e-4), d, limit - t)
+        if hit[0] is None:
+            break
+        t += hit[3] + 1e-4
+        n += 1
+    return n
+
+
+def _inside(bvh, p):
+    """Parity, majority of three directions - the same test check_fit
+    uses, and for the same reason.
+
+    The obvious test - is the nearest face pointing away from me -
+    reported all 6818 glans vertices inside a labium the glans is
+    plainly outside of. A swept tube's winding is not guaranteed to
+    put its normals outward, so the normal's sign answers a question
+    about the mesh, not about the point. Parity does not care.
+    """
+    votes = sum(1 for d in DIRS if _pierces(bvh, p, d) % 2 == 1)
+    return votes >= 2
+
+
+def crossings(engorge, retract):
+    set_state(engorge, retract)
+    out = {}
+    dg = bpy.context.evaluated_depsgraph_get()
+    g = bpy.data.objects['Glans']
+    ev = g.evaluated_get(dg)
+    me = ev.to_mesh()
+    M = g.matrix_world
+    pts = [M @ v.co for v in me.vertices]
+    ev.to_mesh_clear()
+    for side in ('Minora_L', 'Minora_R'):
+        vs, fs = mesh_world(side)
+        bvh = BVHTree.FromPolygons(vs, fs, all_triangles=False, epsilon=0.0)
+        out[side] = sum(1 for p in pts if _inside(bvh, p))
+    return out
+
+
+c0 = crossings(0.0, 0.0)
+print('glans vertices inside the hood at rest, hood forward: %s' % c0)
+for side, bad in c0.items():
+    check(bad == 0,
+          '%d glans vertices are inside %s at rest' % (bad, side))
+
+# Review Focus / check 4b: the DRIVEN walk. The manual slider can reach
+# the unphysical corner on purpose, but nothing the vacuum itself does
+# may put the glans through the hood.
+worst = {}
+for i in range(21):
+    e = i / 20.0
+    c = crossings(e, None)
+    for k, v in c.items():
+        worst[k] = max(worst.get(k, 0), v)
+print('driven walk 0 -> 1 in 21 steps, worst crossings: %s' % worst)
+for side, bad in worst.items():
+    check(bad == 0,
+          '%d glans vertices cross %s somewhere on the driven walk'
+          % (bad, side))
+
+set_state(0.0, 0.0)
 
 print()
 if fails:

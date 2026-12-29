@@ -42,6 +42,17 @@ def evaluated(ob, swell):
     sk = ob.data.shape_keys
     if sk and 'engorged' in sk.key_blocks:
         sk.key_blocks['engorged'].value = swell
+        # Flush, or to_mesh() below returns the mesh as it was BEFORE
+        # the key was set. This was always wrong and was always hidden:
+        # the old set_swell() looped over every object with an
+        # 'engorged' key - the skin included - and called
+        # view_layer.update() afterwards, so by the time this ran the
+        # value it wanted was already flushed. set_state() leaves the
+        # skin alone, correctly, because the skin's state is how far
+        # the vacuum has drawn it in and not how engorged it is; that
+        # removed the accidental flush and the bore measurement
+        # silently reported the resting sheet as the engorged one.
+        bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     me = ob.evaluated_get(dg).to_mesh()
     v = np.array([ob.matrix_world @ x.co for x in me.vertices])

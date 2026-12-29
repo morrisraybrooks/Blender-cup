@@ -23,21 +23,35 @@ import numpy as np
 HEAD_FRAC = 1.0 / 3.0
 
 # How far back the deepest retraction takes the free margin, as a
-# fraction of the head's own length. Pinned by measurement in
-# check_hood.py: the smallest value at which the hood clears the
-# ENGORGED glans completely.
-R_MAX = 0.85
+# fraction of the head's own length.
+#
+# Pinned by measurement in check_hood.py, and the measurement corrected
+# what it was supposed to find. The plan said "the smallest value at
+# which the hood clears the ENGORGED glans completely", and no value
+# does: coverage bottoms out near 1% and stays there however far the
+# hood goes back, because those last vertices face the POSTERIOR
+# labium, which does not move and should not. Measured 2026-12-28,
+# coverage of the engorged glans at r = 0, 0.25, 0.5, 0.75, 1:
+#
+#   R_MAX 0.85, floor 0.12 -> 39 31 10  3  1 %
+#   R_MAX 0.90, floor 0.10 -> 39 29  9  3  1 %
+#   R_MAX 1.00, floor 0.06 -> 39 27  7  2  1 %
+#   R_MAX 1.00, floor 0.03 -> 39 27  7  2  1 %
+#
+# 1.00 with a 0.06 floor is the deepest retraction that is still a
+# surface; 0.03 buys nothing.
+R_MAX = 1.00
 
 # The head is never compressed below this fraction of its length.
 #
-# A retracted hood BUNCHES; it does not disappear. At R_MAX = 1.0 and
+# A retracted hood BUNCHES; it does not disappear. At R_MAX = 1.00 and
 # r = 1 every station in the head mapped to exactly HEAD_FRAC - the
 # whole prepuce on one parameter value, which is a ring of zero-area
 # faces, and check_retract.py refused it on the first run.
 #
 # This floor lives in the function rather than in R_MAX so that no
 # future tuning of R_MAX can reintroduce the degeneracy.
-SQUEEZE_MIN = 0.12
+SQUEEZE_MIN = 0.06
 
 # The rungs that get baked as shape keys, and the two engorgement
 # states they are baked at.
